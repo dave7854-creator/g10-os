@@ -940,7 +940,7 @@ function CreateLoginModal({ employeeId, customerId, customerEmail, existingUsern
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onBack}>
-      <Card className="p-5 space-y-4 max-w-md w-full" onClick={(e: any) => e.stopPropagation()}>
+      <div className="p-5 space-y-4 max-w-md w-full bg-slate-800/60 border border-slate-700/50 rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Create Customer Login</h2>
           <button onClick={onBack}><X size={18} className="text-slate-400" /></button>
@@ -992,7 +992,7 @@ function CreateLoginModal({ employeeId, customerId, customerEmail, existingUsern
         {!customerEmail && (
           <p className="text-xs text-amber-400">This customer has no email. Add an email address in the edit form first.</p>
         )}
-      </Card>
+      </div>
     </div>
   );
 }
@@ -1026,7 +1026,7 @@ function ResetPasswordModal({ employeeId, customerId, onBack, onSuccess }: {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onBack}>
-      <Card className="p-5 space-y-4 max-w-md w-full" onClick={(e: any) => e.stopPropagation()}>
+      <div className="p-5 space-y-4 max-w-md w-full bg-slate-800/60 border border-slate-700/50 rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Reset Customer Password</h2>
           <button onClick={onBack}><X size={18} className="text-slate-400" /></button>
@@ -1071,7 +1071,7 @@ function ResetPasswordModal({ employeeId, customerId, onBack, onSuccess }: {
           </Button>
           <Button variant="secondary" onClick={onBack}>Cancel</Button>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -1103,7 +1103,7 @@ function ChangeUsernameModal({ employeeId, customerId, currentUsername, onBack, 
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onBack}>
-      <Card className="p-5 space-y-4 max-w-md w-full" onClick={(e: any) => e.stopPropagation()}>
+      <div className="p-5 space-y-4 max-w-md w-full bg-slate-800/60 border border-slate-700/50 rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Change Username</h2>
           <button onClick={onBack}><X size={18} className="text-slate-400" /></button>
@@ -1124,7 +1124,7 @@ function ChangeUsernameModal({ employeeId, customerId, currentUsername, onBack, 
           </Button>
           <Button variant="secondary" onClick={onBack}>Cancel</Button>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

@@ -176,7 +176,7 @@ export function PaymentSettings({ onBack }: { onBack?: () => void }) {
         setManualDisplayName(cfg.manual_link_display_name ?? 'Pay Online');
       }
       // Auto-test PayPal connection if credentials exist
-      if (cfg?.paypal_client_id && cfg?.paypal_client_secret) {
+      if (cfg?.paypal_client_id) {
         testPaypalConnection().then((info) => setPaypalConnection(info)).catch(() => {});
       }
 

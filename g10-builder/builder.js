@@ -15,7 +15,7 @@ const ALLOWED = new Set([
 ]);
 
 const IGNORED = new Set([
-  "node_modules", "dist", ".git", ".bolt"
+  "node_modules", "dist", ".git"
 ]);
 
 const MAX_FILES = 25;

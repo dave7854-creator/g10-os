@@ -23,5 +23,4 @@ dist-ssr
 .env
 
 g10-builder/backups/
-.bolt/
 g10-builder/backups/
