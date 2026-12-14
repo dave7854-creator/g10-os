@@ -18,7 +18,6 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const [confirmed, setConfirmed] = useState(false);
   const [scanMessage, setScanMessage] = useState('');
   const [scanning, setScanning] = useState(false);
-  const [partPhoto, setPartPhoto] = useState('');
   const [condition, setCondition] = useState<'all'|'new'|'used'>('all');
   const [sort, setSort] = useState<'total'|'price'|'free'|'match'>('total');
   function shipping(item: EbayItem): number {
@@ -52,12 +51,6 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     } catch(e) { setScanMessage(e instanceof Error ? e.message : 'Unable to scan VIN.'); }
     finally { setScanning(false); }
   }
-  function previewPart(file: File) {
-    if (!file.type.startsWith('image/') || file.size > 12*1024*1024) { setScanMessage('Choose an image under 12 MB.'); return; }
-    const reader = new FileReader();
-    reader.onload = ()=>{ if(typeof reader.result==='string') setPartPhoto(reader.result); };
-    reader.readAsDataURL(file);
-  }
   const missing = (v: string) => !v || v === 'N/A' || v === 'Base';
   const fields = vehicle ? [
     { key:'engine', label:'Engine', value:vehicle.engine, options:[] },
@@ -88,13 +81,13 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     if (!vehicle || !part.trim() || status === 'loading') return;
     setStatus('loading'); setSelected(null); setConfirmed(false); setItems([]);
     try {
-      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v!=='unknown')].join(' '), limit: 48, sort: 'BEST_MATCH' });
+      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v && !['unknown','Yes','No'].includes(v))].join(' '), limit: 48, sort: 'BEST_MATCH' });
       setItems(result.items.filter(i => /^(used|new)$/i.test((i.condition || '').trim()) && i.currency === 'USD'));
       setStatus('done');
     } catch { setStatus('error'); }
   }
   return <section className="fp-section fp-anim-in" style={{paddingTop:100}}>
-    <div className="fp-section-header"><span className="fp-eyebrow">Wolf Point Auto Parts</span><h2>Find auto parts</h2><p>Search our inventory or request a used part.</p></div>
+    <div className="fp-section-header"><span className="fp-eyebrow">Wolf Point Auto Parts</span><h2>Find auto parts</h2><p>Search our inventory or request a part.</p></div>
     <form onSubmit={e=>{e.preventDefault();void identify();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 24px'}}>
       <h3>1. Identify your vehicle</h3>
       <label>VIN<input className="fp-filter-select" style={{width:'100%',padding:14}} value={vin} maxLength={17} disabled={decoding || status==='loading'} onChange={e=>{setVin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));setVehicle(null);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices({});setVinError('');}} placeholder="17-character VIN" required /></label>
@@ -106,11 +99,9 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     {vehicle && <form onSubmit={e=>{e.preventDefault();void search();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 32px'}}>
       <div className="fp-service-card"><h3>{vehicle.year} {vehicle.make} {vehicle.model}</h3>{fields.filter(f=>!missing(f.value)).map(f=><p key={f.key}>{f.label}: {f.value}</p>)}</div>
       <h3>2. Confirm missing details</h3>
-      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
+      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}{f.options.length === 0 ? <input className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}} placeholder="Enter vehicle specification"/> : <select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select>}</label>)}
       <p>Options are preliminary, not verified factory configurations. Fitment must be confirmed.</p>
       <h3>3. Find your part</h3>
-      <label className="fp-btn fp-btn-outline"><Camera size={18}/> Photograph broken part<input type="file" accept="image/*" capture="environment" onChange={e=>{const file=e.target.files?.[0];if(file)previewPart(file);e.target.value='';}} style={{maxWidth:'100%'}}/></label>
-      {partPhoto && <div><img src={partPhoto} alt="Your broken part" style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/><button type="button" className="fp-btn fp-btn-outline" onClick={()=>setPartPhoto('')}>Remove photo</button><p>Photo preview only. AI identification and photo submission are not connected yet.</p></div>}
       <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>{setPart(e.target.value);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>fields.some(f=>f.key===key))));}} placeholder="Alternator" /></label>
       {partFields.map(f=><label key={f.key}>{f.label} *{f.options.length ? <select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — request help</option></select> : <input className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}/>}</label>)}
       {unresolved && <p>You can search now. Missing fitment details must be confirmed before ordering.</p>}
@@ -125,9 +116,9 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
       <button className="fp-btn fp-btn-outline" onClick={()=>setSelected(null)}>Close</button>
     </div>}
     <div className="fp-service-card" style={{maxWidth:760,margin:'24px auto'}}> 
-      <Package size={28}/><h3>Need a part we don't stock?</h3><p>Request a used part. We will confirm availability, fitment and price before purchase.</p>
-      <button className="fp-btn fp-btn-outline" onClick={()=>setRequest(!request)}>{request?'Hide request form':'Request a used part'}<ArrowRight size={18}/></button>
-      {request && <iframe src="/find-a-part.html" title="Used part request" style={{width:'100%',minHeight:1100,border:0}}/>}
+      <Package size={28}/><h3>Need a part we don't stock?</h3><p>Request a part. We will confirm availability, fitment and price before purchase.</p>
+      <button className="fp-btn fp-btn-outline" onClick={()=>setRequest(!request)}>{request?'Hide request form':'Request a part'}<ArrowRight size={18}/></button>
+      {request && <iframe src="/find-a-part.html" title="Part request" style={{width:'100%',minHeight:1100,border:0}}/>}
     </div>
   </section>;
 }
