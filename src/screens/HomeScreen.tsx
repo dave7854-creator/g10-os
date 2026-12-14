@@ -34,7 +34,7 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
   const [newInquiries, setNewInquiries] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [latestMessage, setLatestMessage] = useState<string | null>(null);
-  const [isManager, setIsManager] = useState(false);
+  const isManager = employee.role === 'manager';
 
   useEffect(() => {
     (async () => {
@@ -53,19 +53,6 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
       const latest = (convs ?? []).sort((a: { last_message_preview: string | null }, b: { last_message_preview: string | null }) => (b.last_message_preview ?? '').localeCompare(a.last_message_preview ?? ''))[0];
       setLatestMessage(latest?.last_message_preview ?? null);
 
-      const { data: emp } = await supabase
-        .from('employees')
-        .select('role')
-        .eq('active', true);
-      // Check if current session user is a manager
-      const sessionRaw = sessionStorage.getItem('wp_app_session');
-      if (sessionRaw) {
-        try {
-          const session = JSON.parse(sessionRaw);
-          const currentEmp = (emp ?? []).find((e: any) => e.role === 'manager' && session.user?.id === e.id);
-          setIsManager(!!currentEmp || session.user?.role === 'manager');
-        } catch {}
-      }
     })();
   }, []);
 
