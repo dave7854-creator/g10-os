@@ -1,12 +1,12 @@
 # G10 OS parts storefront
 
-Default markup: 50% of landed acquisition cost; existing owned inventory prices are not automatically changed. All prices calculated on the server in integer cents. Supplier costs and credentials are private.
+External sourcing is used automotive parts only; new and unknown-condition parts are excluded. Default markup: 50% of landed acquisition cost; existing owned inventory prices are not automatically changed. All prices calculated on the server in integer cents. Supplier costs and credentials are private.
 
 ## Catalog
-- Search owned inventory and approved supplier feeds by part number, vehicle and fitment.
+- Search used owned inventory and approved used supplier feeds by part number, vehicle and fitment.
 - Normalize supplier SKU, condition, fitment evidence, cost, shipping, availability timestamp, lead time and warranty.
 - Do not expose research-only search results as purchasable stock. Unknown availability becomes a quote request.
-- Candidate integrations: existing owned eBay inventory, NAPA commercial account, authorized aftermarket distributors and salvage networks. Access and resale rights must be confirmed.
+- Candidate integrations: existing owned eBay inventory, Car-Part.com participating recyclers, LKQ used inventory and approved salvage networks. Access and resale rights must be confirmed.
 
 ## Orders
 - Server revalidates stock, fitment and price before checkout. Customer sees retail price and shipping/pickup terms.
