@@ -37,7 +37,7 @@ export function setSessionTimeout(ms: number): void {
 export function saveSession(user: SessionUser): AppSession {
   const now = Date.now();
   const session: AppSession = {
-    user,
+    user: { id: user.id, name: user.name, role: user.role, active: user.active, source: user.source },
     unlockedAt: now,
     lastActivity: now,
     timeoutMs: getSessionTimeout(),
@@ -51,6 +51,9 @@ export function restoreSession(): AppSession | null {
   if (!raw) return null;
   try {
     const session = JSON.parse(raw) as AppSession;
+    delete session.user.pin_code;
+    delete session.user.pin_hash;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     session.timeoutMs = getSessionTimeout();
     if (isSessionExpired(session)) {
       clearSession();
