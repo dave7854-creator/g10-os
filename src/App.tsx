@@ -33,7 +33,7 @@ function App() {
   // Restore session on mount
   useEffect(() => {
     const session = restoreSession();
-    if (session) {
+    if (session?.user.source === 'employees') {
       sessionRef.current = session;
       (async () => {
         const { data } = await supabase
@@ -148,7 +148,7 @@ function App() {
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
       case 'shop': return <ShopScreen onNavigate={setScreen} />;
-      case 'customer-accounts': return <CustomerAccountsScreen onNavigate={setScreen} employee={employee} />;
+      case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
     }
   };
