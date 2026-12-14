@@ -21,6 +21,14 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
       {key:'bedLength',label:'Bed length',value:vehicle.bedLength,options:['Short bed','Standard bed','Long bed']}
     ] : [])
   ] : [];
+  const partFields = [
+    ...(/headlight|headlamp/i.test(part) ? [{key:'lighting',label:'Headlight type',options:['Halogen','LED','HID']},{key:'side',label:'Side',options:['Left (driver)','Right (passenger)']}] : []),
+    ...(/mirror/i.test(part) ? [{key:'side',label:'Side',options:['Left (driver)','Right (passenger)']},{key:'mirrorHeat',label:'Heated mirror',options:['Yes','No']},{key:'mirrorFold',label:'Power folding',options:['Yes','No']},{key:'blindSpot',label:'Blind spot monitoring',options:['Yes','No']}] : []),
+    ...(/\bdoor\b/i.test(part) && !/mirror/i.test(part) ? [{key:'doorPosition',label:'Door position',options:['Left front','Right front','Left rear','Right rear']}] : []),
+    ...(/radio|infotainment/i.test(part) ? [{key:'navigation',label:'Factory navigation',options:['Yes','No']},{key:'premiumAudio',label:'Premium audio',options:['Yes','No']}] : []),
+    ...(/transmission|differential|\bengine\b/i.test(part) ? [{key:'assemblyCode',label:'OEM assembly or interchange number',options:[]}] : [])
+  ];
+  const unresolved = fields.some(f=>missing(f.value)&&(!choices[f.key]||choices[f.key]==='unknown')) || partFields.some(f=>!choices[f.key]?.trim()||choices[f.key]==='unknown');
   async function identify() {
     if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) { setVinError('Enter a valid 17-character VIN.'); return; }
     setDecoding(true); setVinError(''); setVehicle(null); setChoices({}); setItems([]); setStatus('idle');
@@ -33,10 +41,10 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const [status, setStatus] = useState<'idle'|'loading'|'done'|'error'>('idle');
   const [request, setRequest] = useState(false);
   async function search() {
-    if (!vehicle || !part.trim() || status === 'loading' || fields.some(f=>missing(f.value)&&!choices[f.key])) return;
+    if (!vehicle || !part.trim() || status === 'loading' || unresolved) return;
     setStatus('loading'); setItems([]);
     try {
-      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim()].join(' '), limit: 48 });
+      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v!=='unknown')].join(' '), limit: 48 });
       setItems(result.items.filter(i => /^used$/i.test(i.condition.trim())));
       setStatus('done');
     } catch { setStatus('error'); }
@@ -52,11 +60,13 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     {vehicle && <form onSubmit={e=>{e.preventDefault();void search();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 32px'}}>
       <div className="fp-service-card"><h3>{vehicle.year} {vehicle.make} {vehicle.model}</h3>{fields.filter(f=>!missing(f.value)).map(f=><p key={f.key}>{f.label}: {f.value}</p>)}</div>
       <h3>2. Confirm missing details</h3>
-      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>setChoices(old=>({...old,[f.key]:e.target.value}))}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
+      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
       <p>Options are preliminary, not verified factory configurations. Fitment must be confirmed.</p>
       <h3>3. Find your part</h3>
-      <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>setPart(e.target.value)} placeholder="Alternator" /></label>
-      <button className="fp-btn fp-btn-primary" disabled={status==='loading'}><Search size={18}/>{status==='loading'?'Searching…':'Search used parts'}</button>
+      <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>{setPart(e.target.value);setItems([]);setStatus('idle');setChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>fields.some(f=>f.key===key))));}} placeholder="Alternator" /></label>
+      {partFields.map(f=><label key={f.key}>{f.label} *{f.options.length ? <select required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — request help</option></select> : <input required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}/>}</label>)}
+      {unresolved && <p>Complete required details or request help below.</p>}
+      <button className="fp-btn fp-btn-primary" disabled={status==='loading'||unresolved}><Search size={18}/>{status==='loading'?'Searching…':'Search used parts'}</button>
     </form>}
     {status==='error' && <p role="alert">Inventory unavailable. Please request a part below.</p>}
     {status==='done' && <><h3 style={{marginBottom:16}}>{items.length} used parts found — fitment not verified</h3><div className="fp-parts-grid">{items.map(i=><PartCard key={i.itemId} item={i} onClick={id=>onViewProduct(id,i)}/>)}</div></>}
