@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Package, ArrowRight } from 'lucide-react';
+import { Search, Package, ArrowRight, Camera } from 'lucide-react';
 import { searchInventory, type EbayItem } from '../ebayApi';
 import { PartCard } from '../PartCard';
 import { decodeVin, type NhtsaVehicle } from '../../vinDecoder';
@@ -16,6 +16,33 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const [request, setRequest] = useState(false);
   const [selected, setSelected] = useState<EbayItem | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [scanMessage, setScanMessage] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [partPhoto, setPartPhoto] = useState('');
+  async function scanVin(file: File) {
+    setScanning(true); setScanMessage('');
+    try {
+      if (!file.type.startsWith('image/') || file.size > 12*1024*1024) throw new Error('Choose an image under 12 MB.');
+      type Detector = { detect: (image: ImageBitmap) => Promise<{rawValue:string}[]> };
+      const BarcodeDetector = (window as unknown as {BarcodeDetector?: new () => Detector}).BarcodeDetector;
+      if (!BarcodeDetector) throw new Error('Barcode scanning is unavailable on this browser. Enter the VIN manually.');
+      const bitmap = await createImageBitmap(file);
+      try {
+        const results = await new BarcodeDetector().detect(bitmap);
+        const candidates = [...new Set(results.map(x=>x.rawValue.trim().toUpperCase()).filter(x=>/^[A-HJ-NPR-Z0-9]{17}$/.test(x)))];
+        if (candidates.length !== 1) throw new Error('No unique VIN barcode found. Enter the VIN manually.');
+        setVin(candidates[0]); setVehicle(null); setChoices({}); setSelected(null); setConfirmed(false); setItems([]); setStatus('idle'); setVinError('');
+        setScanMessage('Check the scanned VIN, then select Decode VIN.');
+      } finally { bitmap.close(); }
+    } catch(e) { setScanMessage(e instanceof Error ? e.message : 'Unable to scan VIN.'); }
+    finally { setScanning(false); }
+  }
+  function previewPart(file: File) {
+    if (!file.type.startsWith('image/') || file.size > 12*1024*1024) { setScanMessage('Choose an image under 12 MB.'); return; }
+    const reader = new FileReader();
+    reader.onload = ()=>{ if(typeof reader.result==='string') setPartPhoto(reader.result); };
+    reader.readAsDataURL(file);
+  }
   const missing = (v: string) => !v || v === 'N/A' || v === 'Base';
   const fields = vehicle ? [
     { key:'engine', label:'Engine', value:vehicle.engine, options:[] },
@@ -56,7 +83,9 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     <form onSubmit={e=>{e.preventDefault();void identify();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 24px'}}>
       <h3>1. Identify your vehicle</h3>
       <label>VIN<input className="fp-filter-select" style={{width:'100%',padding:14}} value={vin} maxLength={17} disabled={decoding || status==='loading'} onChange={e=>{setVin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));setVehicle(null);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices({});setVinError('');}} placeholder="17-character VIN" required /></label>
-      <button className="fp-btn fp-btn-primary" disabled={decoding || status==='loading'}>{decoding?'Decoding…':'Decode VIN'}</button>
+      <label className="fp-btn fp-btn-outline"><Camera size={18}/> Scan VIN barcode<input type="file" accept="image/*" capture="environment" disabled={scanning||decoding||status==='loading'} onChange={e=>{const file=e.target.files?.[0];if(file)void scanVin(file);e.target.value='';}} style={{maxWidth:'100%'}}/></label>
+      {scanMessage && <p role="status">{scanMessage}</p>}
+      <button className="fp-btn fp-btn-primary" disabled={scanning || decoding || status==='loading'}>{decoding?'Decoding…':'Decode VIN'}</button>
       {vinError && <p role="alert">{vinError}</p>}
     </form>
     {vehicle && <form onSubmit={e=>{e.preventDefault();void search();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 32px'}}>
@@ -65,6 +94,8 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
       {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
       <p>Options are preliminary, not verified factory configurations. Fitment must be confirmed.</p>
       <h3>3. Find your part</h3>
+      <label className="fp-btn fp-btn-outline"><Camera size={18}/> Photograph broken part<input type="file" accept="image/*" capture="environment" onChange={e=>{const file=e.target.files?.[0];if(file)previewPart(file);e.target.value='';}} style={{maxWidth:'100%'}}/></label>
+      {partPhoto && <div><img src={partPhoto} alt="Your broken part" style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/><button type="button" className="fp-btn fp-btn-outline" onClick={()=>setPartPhoto('')}>Remove photo</button><p>Photo preview only. AI identification and photo submission are not connected yet.</p></div>}
       <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>{setPart(e.target.value);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>fields.some(f=>f.key===key))));}} placeholder="Alternator" /></label>
       {partFields.map(f=><label key={f.key}>{f.label} *{f.options.length ? <select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — request help</option></select> : <input className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}/>}</label>)}
       {unresolved && <p>You can search now. Missing fitment details must be confirmed before ordering.</p>}
