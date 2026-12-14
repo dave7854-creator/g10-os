@@ -67,7 +67,7 @@ export function PublicSite() {
       case 'contact':
         return <ContactPage onNavigate={navigate} />;
       case 'find-a-part':
-        return <FindAPartPage />;
+        return <FindAPartPage onViewProduct={viewProduct} />;
       case 'portal':
         return <PortalApp onBackToSite={() => navigate('home')} />;
       default:
