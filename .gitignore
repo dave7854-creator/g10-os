@@ -24,3 +24,8 @@ dist-ssr
 
 g10-builder/backups/
 g10-builder/backups/
+
+# Environment secrets
+.env.*
+!.env.example
+!.env.template
