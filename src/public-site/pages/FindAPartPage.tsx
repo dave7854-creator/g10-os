@@ -10,6 +10,12 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const [decoding, setDecoding] = useState(false);
   const [vinError, setVinError] = useState('');
   const [choices, setChoices] = useState<Record<string,string>>({});
+  const [part, setPart] = useState('');
+  const [items, setItems] = useState<EbayItem[]>([]);
+  const [status, setStatus] = useState<'idle'|'loading'|'done'|'error'>('idle');
+  const [request, setRequest] = useState(false);
+  const [selected, setSelected] = useState<EbayItem | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const missing = (v: string) => !v || v === 'N/A' || v === 'Base';
   const fields = vehicle ? [
     { key:'engine', label:'Engine', value:vehicle.engine, options:[] },
@@ -31,18 +37,14 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const unresolved = fields.some(f=>missing(f.value)&&(!choices[f.key]||choices[f.key]==='unknown')) || partFields.some(f=>!choices[f.key]?.trim()||choices[f.key]==='unknown');
   async function identify() {
     if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) { setVinError('Enter a valid 17-character VIN.'); return; }
-    setDecoding(true); setVinError(''); setVehicle(null); setChoices({}); setItems([]); setStatus('idle');
+    setDecoding(true); setVinError(''); setVehicle(null); setChoices({}); setSelected(null); setConfirmed(false); setItems([]); setStatus('idle');
     try { const decoded = await decodeVin(vin); if (!decoded.year) throw new Error('Model year unavailable'); setVehicle(decoded); }
     catch { setVinError('Unable to decode this VIN. Check it or request help below.'); }
     finally { setDecoding(false); }
   }
-  const [part, setPart] = useState('');
-  const [items, setItems] = useState<EbayItem[]>([]);
-  const [status, setStatus] = useState<'idle'|'loading'|'done'|'error'>('idle');
-  const [request, setRequest] = useState(false);
   async function search() {
-    if (!vehicle || !part.trim() || status === 'loading' || unresolved) return;
-    setStatus('loading'); setItems([]);
+    if (!vehicle || !part.trim() || status === 'loading') return;
+    setStatus('loading'); setSelected(null); setConfirmed(false); setItems([]);
     try {
       const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v!=='unknown')].join(' '), limit: 48 });
       setItems(result.items.filter(i => /^used$/i.test(i.condition.trim())));
@@ -53,24 +55,30 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     <div className="fp-section-header"><span className="fp-eyebrow">Wolf Point Auto Parts</span><h2>Find used auto parts</h2><p>Search our inventory or request a used part.</p></div>
     <form onSubmit={e=>{e.preventDefault();void identify();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 24px'}}>
       <h3>1. Identify your vehicle</h3>
-      <label>VIN<input className="fp-filter-select" style={{width:'100%',padding:14}} value={vin} maxLength={17} disabled={decoding || status==='loading'} onChange={e=>{setVin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));setVehicle(null);setItems([]);setStatus('idle');setChoices({});setVinError('');}} placeholder="17-character VIN" required /></label>
+      <label>VIN<input className="fp-filter-select" style={{width:'100%',padding:14}} value={vin} maxLength={17} disabled={decoding || status==='loading'} onChange={e=>{setVin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));setVehicle(null);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices({});setVinError('');}} placeholder="17-character VIN" required /></label>
       <button className="fp-btn fp-btn-primary" disabled={decoding || status==='loading'}>{decoding?'Decoding…':'Decode VIN'}</button>
       {vinError && <p role="alert">{vinError}</p>}
     </form>
     {vehicle && <form onSubmit={e=>{e.preventDefault();void search();}} style={{display:'grid',gap:12,maxWidth:760,margin:'0 auto 32px'}}>
       <div className="fp-service-card"><h3>{vehicle.year} {vehicle.make} {vehicle.model}</h3>{fields.filter(f=>!missing(f.value)).map(f=><p key={f.key}>{f.label}: {f.value}</p>)}</div>
       <h3>2. Confirm missing details</h3>
-      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
+      {fields.filter(f=>missing(f.value)).map(f=><label key={f.key}>{f.label}<select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — verify with shop</option></select></label>)}
       <p>Options are preliminary, not verified factory configurations. Fitment must be confirmed.</p>
       <h3>3. Find your part</h3>
-      <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>{setPart(e.target.value);setItems([]);setStatus('idle');setChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>fields.some(f=>f.key===key))));}} placeholder="Alternator" /></label>
-      {partFields.map(f=><label key={f.key}>{f.label} *{f.options.length ? <select required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — request help</option></select> : <input required className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setItems([]);setStatus('idle');}}/>}</label>)}
-      {unresolved && <p>Complete required details or request help below.</p>}
-      <button className="fp-btn fp-btn-primary" disabled={status==='loading'||unresolved}><Search size={18}/>{status==='loading'?'Searching…':'Search used parts'}</button>
+      <label>Part name or number<input className="fp-filter-select" style={{width:'100%',padding:14}} required value={part} onChange={e=>{setPart(e.target.value);setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');setChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>fields.some(f=>f.key===key))));}} placeholder="Alternator" /></label>
+      {partFields.map(f=><label key={f.key}>{f.label} *{f.options.length ? <select className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}<option value="unknown">Not sure — request help</option></select> : <input className="fp-filter-select" style={{width:'100%',padding:14}} value={choices[f.key]||''} onChange={e=>{setChoices(old=>({...old,[f.key]:e.target.value}));setSelected(null);setConfirmed(false);setItems([]);setStatus('idle');}}/>}</label>)}
+      {unresolved && <p>You can search now. Missing fitment details must be confirmed before ordering.</p>}
+      <button className="fp-btn fp-btn-primary" disabled={status==='loading'}><Search size={18}/>{status==='loading'?'Searching…':'Search used parts'}</button>
     </form>}
     {status==='error' && <p role="alert">Inventory unavailable. Please request a part below.</p>}
-    {status==='done' && <><h3 style={{marginBottom:16}}>{items.length} used parts found — fitment not verified</h3><div className="fp-parts-grid">{items.map(i=><PartCard key={i.itemId} item={i} onClick={id=>onViewProduct(id,i)}/>)}</div></>}
-    <div className="fp-service-card" style={{maxWidth:760,margin:'24px auto'}}>
+    {status==='done' && <><h3 style={{marginBottom:16}}>{items.length} used parts found — fitment not verified</h3><div className="fp-parts-grid">{items.map(i=><PartCard key={i.itemId} item={i} onClick={()=>{setSelected(i);setConfirmed(false);}}/>)}</div></>}
+    {selected && <div role="dialog" aria-label="Confirm part fitment" className="fp-service-card" style={{maxWidth:760,margin:'24px auto',borderColor:'var(--fp-primary)'}}>
+      <h3>Confirm vehicle and part</h3><p>{selected.title}</p><p>{vehicle?.year} {vehicle?.make} {vehicle?.model}</p>
+      {unresolved ? <p role="alert">Please complete missing fitment details above or request shop assistance.</p> : <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm my vehicle and selected specifications. Actual part fitment still needs verification.</label>}
+      <button className="fp-btn fp-btn-primary" onClick={()=>{if(unresolved||!confirmed){setRequest(true);return;}onViewProduct(selected.itemId,selected);}}> {unresolved||!confirmed?'Request fitment assistance':'Continue to part details'}</button>
+      <button className="fp-btn fp-btn-outline" onClick={()=>setSelected(null)}>Close</button>
+    </div>}
+    <div className="fp-service-card" style={{maxWidth:760,margin:'24px auto'}}> 
       <Package size={28}/><h3>Need a part we don't stock?</h3><p>Request a used part. We will confirm availability, fitment and price before purchase.</p>
       <button className="fp-btn fp-btn-outline" onClick={()=>setRequest(!request)}>{request?'Hide request form':'Request a used part'}<ArrowRight size={18}/></button>
       {request && <iframe src="/find-a-part.html" title="Used part request" style={{width:'100%',minHeight:1100,border:0}}/>}
