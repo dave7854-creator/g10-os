@@ -19,6 +19,20 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
   const [scanMessage, setScanMessage] = useState('');
   const [scanning, setScanning] = useState(false);
   const [partPhoto, setPartPhoto] = useState('');
+  const [sort, setSort] = useState<'total'|'price'|'free'|'match'>('total');
+  function shipping(item: EbayItem): number {
+    const costs = (item.shippingOptions || []).flatMap(o => {
+      const v = o?.shippingCost?.value;
+      return v != null && String(v).trim() !== '' && o.shippingCost.currency === item.currency && Number.isFinite(Number(v)) && Number(v)>=0 ? [Number(v)] : [];
+    });
+    return costs.length ? Math.min(...costs) : Infinity;
+  }
+  const price = (i: EbayItem) => i.price !== null && i.price.trim() !== '' && Number.isFinite(Number(i.price)) && Number(i.price)>=0 ? Number(i.price) : Infinity;
+  const visibleItems = [...items].filter(i=>sort!=='free'||shipping(i)===0).sort((a,b)=>{
+    if(sort==='match') return 0;
+    if(sort==='price'||sort==='free') return price(a)-price(b);
+    return (price(a)+shipping(a))-(price(b)+shipping(b));
+  });
   async function scanVin(file: File) {
     setScanning(true); setScanMessage('');
     try {
@@ -73,8 +87,8 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
     if (!vehicle || !part.trim() || status === 'loading') return;
     setStatus('loading'); setSelected(null); setConfirmed(false); setItems([]);
     try {
-      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v!=='unknown')].join(' '), limit: 48 });
-      setItems(result.items.filter(i => /^used$/i.test(i.condition.trim())));
+      const result = await searchInventory({ q: [vehicle.year, vehicle.make, vehicle.model, part.trim(), ...Object.values(choices).filter(v=>v!=='unknown')].join(' '), limit: 48, sort: 'BEST_MATCH' });
+      setItems(result.items.filter(i => /^used$/i.test((i.condition || '').trim()) && i.currency === 'USD'));
       setStatus('done');
     } catch { setStatus('error'); }
   }
@@ -102,7 +116,7 @@ export function FindAPartPage({ onViewProduct }: { onViewProduct: (id: string, i
       <button className="fp-btn fp-btn-primary" disabled={status==='loading'}><Search size={18}/>{status==='loading'?'Searching…':'Search used parts'}</button>
     </form>}
     {status==='error' && <p role="alert">Inventory unavailable. Please request a part below.</p>}
-    {status==='done' && <><h3 style={{marginBottom:16}}>{items.length} used parts found — fitment not verified</h3><div className="fp-parts-grid">{items.map(i=><PartCard key={i.itemId} item={i} onClick={()=>{setSelected(i);setConfirmed(false);}}/>)}</div></>}
+    {status==='done' && <><h3 style={{marginBottom:16}}>{visibleItems.length} used parts found — fitment not verified</h3><label>Sort or filter <select className="fp-filter-select" value={sort} onChange={e=>setSort(e.target.value as typeof sort)}><option value="total">Lowest total price + shipping</option><option value="price">Lowest item price</option><option value="free">Free shipping only</option><option value="match">Best match</option></select></label><p>Shipping estimates may change by destination. Unknown shipping costs are ranked last for total price.</p><div className="fp-parts-grid">{visibleItems.map(i=><PartCard key={i.itemId} item={i} onClick={()=>{setSelected(i);setConfirmed(false);}}/>)}</div></>}
     {selected && <div role="dialog" aria-label="Confirm part fitment" className="fp-service-card" style={{maxWidth:760,margin:'24px auto',borderColor:'var(--fp-primary)'}}>
       <h3>Confirm vehicle and part</h3><p>{selected.title}</p><p>{vehicle?.year} {vehicle?.make} {vehicle?.model}</p>
       {unresolved ? <p role="alert">Please complete missing fitment details above or request shop assistance.</p> : <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm my vehicle and selected specifications. Actual part fitment still needs verification.</label>}
