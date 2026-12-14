@@ -1747,3 +1747,13 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 900px) {
   .fp-portal-nav-links { display: none; }
 }
+
+/* Compact storefront refresh */
+.fp-hero { min-height: 480px; }
+.fp-hero-overlay { background: linear-gradient(90deg, rgba(11,15,20,.96), rgba(11,15,20,.45)); }
+.fp-section { padding-top: 48px; padding-bottom: 48px; }
+.fp-section-header { margin-bottom: 24px; }
+.fp-services-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.fp-service-card { padding: 22px; gap: 12px; }
+.fp-btn:focus-visible, .fp-nav-link:focus-visible { outline: 3px solid #fca5a5; outline-offset: 3px; }
+@media(max-width:768px){ .fp-hero { min-height: 0; padding: 96px 20px 40px; } .fp-hero-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .fp-hero-actions .fp-btn { padding:12px 8px; font-size:13px; } .fp-services-grid { grid-template-columns:1fr; } .fp-section { padding:32px 16px; } }
