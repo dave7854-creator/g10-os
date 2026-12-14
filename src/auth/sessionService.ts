@@ -1,5 +1,3 @@
-import { supabase } from '@/supabaseClient';
-
 export interface SessionUser {
   id: string;
   name: string;
@@ -37,7 +35,7 @@ export function setSessionTimeout(ms: number): void {
 export function saveSession(user: SessionUser): AppSession {
   const now = Date.now();
   const session: AppSession = {
-    user,
+    user: { id: user.id, name: user.name, role: user.role, active: user.active, source: user.source },
     unlockedAt: now,
     lastActivity: now,
     timeoutMs: getSessionTimeout(),
@@ -51,6 +49,13 @@ export function restoreSession(): AppSession | null {
   if (!raw) return null;
   try {
     const session = JSON.parse(raw) as AppSession;
+    if (!session.user?.id || !session.user.active || !Number.isFinite(session.lastActivity) || !Number.isFinite(session.unlockedAt) || session.lastActivity > Date.now() || !['employees', 'towing_users'].includes(session.user.source)) {
+      clearSession();
+      return null;
+    }
+    delete session.user.pin_code;
+    delete session.user.pin_hash;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     session.timeoutMs = getSessionTimeout();
     if (isSessionExpired(session)) {
       clearSession();
@@ -71,7 +76,8 @@ export function touchActivity(): void {
   const raw = sessionStorage.getItem(STORAGE_KEY);
   if (!raw) return;
   try {
-    const session = JSON.parse(raw) as AppSession;
+    const session = restoreSession();
+    if (!session) return;
     session.lastActivity = Date.now();
     session.timeoutMs = getSessionTimeout();
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
@@ -85,12 +91,8 @@ export function clearSession(): void {
 }
 
 export function checkExpiredAndClear(): boolean {
-  const session = restoreSession();
-  if (session && isSessionExpired(session)) {
-    clearSession();
-    return true;
-  }
-  return false;
+  const hadSession = sessionStorage.getItem(STORAGE_KEY) !== null;
+  return hadSession && restoreSession() === null;
 }
 
 export { DEFAULT_TIMEOUT_MS };

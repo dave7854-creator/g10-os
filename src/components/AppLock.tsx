@@ -24,9 +24,13 @@ export function AppLock({ onUnlock }: { onUnlock: (emp: AppEmployee) => void }) 
   const [creating, setCreating] = useState(false);
 
   const checkManager = useCallback(async () => {
-    const { data } = await supabase.from('employees').select('*').eq('active', true);
-    const emps = (data ?? []) as AppEmployee[];
-    setHasManager(emps.some((e) => e.role === 'manager'));
+    const { data, error } = await supabase.from('employees').select('id').eq('active', true).eq('role', 'manager').limit(1);
+    if (error) {
+      setError('Unable to verify account setup. Please try again.');
+      return;
+    }
+    setError('');
+    setHasManager((data ?? []).length > 0);
   }, []);
 
   useEffect(() => {
@@ -44,7 +48,6 @@ export function AppLock({ onUnlock }: { onUnlock: (emp: AppEmployee) => void }) 
         id: match.id,
         name: match.name,
         role: match.role,
-        pin_code: match.pin_code,
         active: match.active,
         source: 'employees',
       };
@@ -88,7 +91,6 @@ export function AppLock({ onUnlock }: { onUnlock: (emp: AppEmployee) => void }) 
         id: emp.id,
         name: emp.name,
         role: emp.role,
-        pin_code: emp.pin_code,
         active: emp.active,
         source: 'employees',
       };
@@ -100,7 +102,7 @@ export function AppLock({ onUnlock }: { onUnlock: (emp: AppEmployee) => void }) 
   if (hasManager === null) {
     return (
       <div className="fixed inset-0 bg-black flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-red-500/30 border-t-red-500 rounded-full animate-spin" />
+        {error ? <div className="text-center text-white"><p>{error}</p><button onClick={checkManager} className="mt-4 underline">Retry</button></div> : <div className="w-12 h-12 border-4 border-red-500/30 border-t-red-500 rounded-full animate-spin" />}
       </div>
     );
   }
