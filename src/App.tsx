@@ -75,16 +75,25 @@ function App() {
     if (!employee) return;
     const interval = setInterval(() => {
       const raw = sessionStorage.getItem('wp_app_session');
-      if (!raw) return;
+      if (!raw) {
+        setEmployee(null);
+        setAutoLocked(true);
+        setScreen('home');
+        return;
+      }
       try {
         const session = JSON.parse(raw) as AppSession;
         if (isSessionExpired(session)) {
           clearSession();
           setAutoLocked(true);
           setEmployee(null);
+          setScreen('home');
         }
       } catch {
-        // ignore
+        clearSession();
+        setEmployee(null);
+        setAutoLocked(true);
+        setScreen('home');
       }
     }, 30000);
     return () => clearInterval(interval);
