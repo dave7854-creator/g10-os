@@ -15,12 +15,15 @@ BEGIN
  RETURN QUERY WITH combined AS (
  SELECT 'TRACS'::text AS kind,o.source_id AS rid,o.work_order_number AS number,
  coalesce(c.customer_name,nullif(concat_ws(' ',c.first_name,c.last_name),''),c.company_name,'Unlinked customer') AS cname,
- concat_ws(' ',v.year,v.make,v.model) AS vehicle,o.source_status AS display_status,v.vin AS vehicle_vin,c.phone AS customer_phone,
+ concat_ws(' ',v.year,v.make,v.model) AS vehicle,
+ CASE WHEN lower(btrim(coalesce(o.source_status,'')))='repair order' AND lower(btrim(coalesce(o.original_values->>'WorkComplete','')))='true' AND nullif(btrim(o.original_values->>'CompletedOn'),'') IS NOT NULL THEN o.source_status||' · Completed' ELSE o.source_status END AS display_status,
+ v.vin AS vehicle_vin,coalesce(nullif(btrim(o.original_values->>'ContactPhone'),''),nullif(btrim(o.original_values->>'PhoneNbr'),''),c.phone) AS customer_phone,
+ -- PaymentAppliedAmount is not an invoice total. No verified source bill-total field exists.
  o.source_created_on AS display_date,NULL::text AS amount,o.customer_source_id AS cid,o.vehicle_source_id AS vid,
  NULL::text AS descr,NULL::text AS work_notes,NULL::timestamptz AS updated,NULL::timestamptz AS creation,
  fortpeck_staff_import.recorded_date(o.source_created_on) AS sort_date,
  CASE lower(btrim(coalesce(o.source_status,'')))
- WHEN 'estimate' THEN 'estimates' WHEN 'repair order' THEN 'repair' WHEN 'completed' THEN 'completed'
+ WHEN 'estimate' THEN 'estimates' WHEN 'repair order' THEN CASE WHEN lower(btrim(coalesce(o.original_values->>'WorkComplete','')))='true' AND nullif(btrim(o.original_values->>'CompletedOn'),'') IS NOT NULL THEN 'completed' ELSE 'repair' END WHEN 'completed' THEN 'completed'
  WHEN 'invoice' THEN 'invoices' WHEN 'canceled' THEN 'canceled' WHEN 'cancelled' THEN 'canceled' ELSE 'unknown' END AS category
  FROM fortpeck_staff_import.tracs_history_orders o
  LEFT JOIN fortpeck_staff_import.customers c ON c.source_id=o.customer_source_id
