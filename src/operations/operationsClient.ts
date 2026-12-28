@@ -3,8 +3,10 @@ const target='https://qzdufnazgmpicpfuzkzc.supabase.co';
 const key='sb_publishable_CFS9wqceDBHzQv1RrnbwRw_LK-I-GXM';
 const storageKey='fortpeck-operations-inapp-v1';
 const activityKey='fortpeck-operations-inapp-activity';
+const employeeKey='fortpeck-operations-legacy-employee';
 const rememberKey='fortpeck-operations-remember-device';
 let client:SupabaseClient|null=null;
+let generation=0;
 export function isRememberedDevice(){return localStorage.getItem(rememberKey)==='1';}
 // Only the same origin's verified Supabase session is retained. The legacy PIN does
 // not mint, exchange, or authorize a new Operations credential.
@@ -17,12 +19,23 @@ export function setRememberDevice(enabled:boolean){
  // Only called before genuine Auth or after server-verified staff consent.
  const from=isRememberedDevice()?localStorage:sessionStorage;
  const previous=from.getItem(storageKey);
+ const associated=from.getItem(employeeKey);
  if(enabled)localStorage.setItem(rememberKey,'1');else localStorage.removeItem(rememberKey);
  if(previous)storage.setItem(storageKey,previous);
+ if(associated)storage.setItem(employeeKey,associated);
 }
 export function getOperationsClient(callback=false){
- if(!client)client=createClient(target,key,{auth:{storage,persistSession:true,autoRefreshToken:false,detectSessionInUrl:callback,flowType:'implicit',storageKey}});
+ if(!client){const n=generation;client=createClient(target,key,{auth:{storage:{getItem:k=>n===generation?storage.getItem(k):null,setItem:(k,v)=>{if(n===generation)storage.setItem(k,v);},removeItem:k=>{if(n===generation)storage.removeItem(k);}},persistSession:true,autoRefreshToken:false,detectSessionInUrl:callback,flowType:'implicit',storageKey}});}
  return client;
+}
+export function bindOperationsEmployee(employeeId:string){
+ const associated=storage.getItem(employeeKey);
+ if(associated&&associated!==employeeId){
+  // Other named employee: discard local owner credentials immediately. This is
+  // a device-isolation check, not a replacement for genuine Supabase Auth.
+  generation++;pauseOperationsSession();client=null;storage.removeItem(storageKey);storage.removeItem(employeeKey);localStorage.removeItem(rememberKey);
+ }
+ storage.setItem(employeeKey,employeeId);
 }
 export function touchOperationsSession(){sessionStorage.setItem(activityKey,String(Date.now()));}
 export function pauseOperationsSession(){if(client)void client.auth.stopAutoRefresh();}
@@ -35,5 +48,5 @@ export async function lockOperationsSession(){
  // Explicit sign-out, unlike ordinary app PIN lock. Revoke this refresh session
  // through Auth where available, then clear both local copies regardless of network.
  try{if(client)await client.auth.signOut({scope:'local'});}
- finally{storage.removeItem(storageKey);sessionStorage.removeItem(activityKey);localStorage.removeItem(rememberKey);pauseOperationsSession();}
+ finally{generation++;pauseOperationsSession();client=null;storage.removeItem(storageKey);storage.removeItem(employeeKey);sessionStorage.removeItem(activityKey);localStorage.removeItem(rememberKey);}
 }
