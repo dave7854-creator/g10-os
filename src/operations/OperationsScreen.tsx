@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {getOperationsClient,verifyOperationsStaff,touchOperationsSession,lockOperationsSession,pauseOperationsSession,isRememberedDevice,setRememberDevice,bindOperationsEmployee} from './operationsClient';
+import {getOperationsClient,verifyOperationsStaff,touchOperationsSession,lockOperationsSession,pauseOperationsSession,isRememberedDevice,setRememberDevice,bindOperationsEmployee,operationsEmployeeMatches,isOperationsStorageEvent} from './operationsClient';
 import {StaffImportSearch} from '../shop/StaffImportSearch';
 import {StaffImportedImpounds} from '../towing/StaffImportedImpounds';
 import {StaffRepairOrders} from './StaffRepairOrders';
@@ -17,6 +17,7 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  const restore=async()=>{try{
   const session=await client.auth.getSession();if(epoch.current!==n)return;
   if(!session.data.session)return;
+  if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');
   await verifySession();if(epoch.current===n){setAuthenticated(true);setRemember(isRememberedDevice());}
  }catch{if(epoch.current===n){await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}}
  finally{if(epoch.current===n)setBusy(false);}};
@@ -27,21 +28,23 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  async function sendMagicLink(){
  if(busy||!email.trim())return;setBusy(true);setError('');setNotice('');
  try{const session=await client.auth.getSession();
- if(session.data.session){await verifySession();setAuthenticated(true);return;}
+ if(session.data.session){if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');await verifySession();setAuthenticated(true);return;}
  bindOperationsEmployee(employeeId);setRememberDevice(remember);
  const redirect=new URL('/operations-callback.html',window.location.origin).toString();
  const result=await client.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:redirect}});
  if(result.error)throw result.error;setNotice('If this staff email is authorized, check your inbox for a secure sign-in link.');
  }catch{setError('Unable to send sign-in link. Verify email and operations access.');}finally{setBusy(false);}}
  async function lock(){epoch.current++;setAuthenticated(false);setPassword('');setBusy(true);setError('');try{await lockOperationsSession();}finally{setRemember(false);setBusy(false);}}
- async function rememberCurrent(){if(busy)return;setBusy(true);setError('');try{await verifySession();bindOperationsEmployee(employeeId);setRememberDevice(true);setRemember(true);setNotice('This browser is remembered. Explicitly sign out on shared devices.');}catch{setAuthenticated(false);await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}finally{setBusy(false);}}
+ async function rememberCurrent(){if(busy)return;const n=++epoch.current;setBusy(true);setError('');try{await client.auth.stopAutoRefresh();await verifySession();if(epoch.current!==n)return;if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');setRememberDevice(true);setRemember(true);setNotice('This browser is remembered. Explicitly sign out on shared devices.');await client.auth.startAutoRefresh();}catch{if(epoch.current===n){setAuthenticated(false);await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}}finally{if(epoch.current===n)setBusy(false);}}
  useEffect(()=>{
  if(!authenticated)return;
  void client.auth.startAutoRefresh();let active=true;
- const recheck=async()=>{try{await verifyOperationsStaff(client);}catch{if(active){setAuthenticated(false);await lockOperationsSession();setError('Staff access could not be verified. Sign in again.');}}};
+ const recheck=async()=>{if(!operationsEmployeeMatches(employeeId)){if(active){setAuthenticated(false);pauseOperationsSession();setError('The device staff account changed. Open Operations again.');}return;}try{await verifyOperationsStaff(client);}catch{if(active){setAuthenticated(false);await lockOperationsSession();setError('Staff access could not be verified. Sign in again.');}}};
  const timer=window.setInterval(()=>void recheck(),60000);const resumed=()=>{if(document.visibilityState==='visible')void recheck();};
  document.addEventListener('visibilitychange',resumed);
- return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',resumed);pauseOperationsSession();};
+ const changed=(e:StorageEvent)=>{if(isOperationsStorageEvent(e)&&!operationsEmployeeMatches(employeeId)){setAuthenticated(false);pauseOperationsSession();}};
+ window.addEventListener('storage',changed);
+ return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',resumed);window.removeEventListener('storage',changed);pauseOperationsSession();};
  },[authenticated,client]);
  async function login(e:React.FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');const n=++epoch.current;
  try{const signed=await client.auth.signInWithPassword({email:email.trim(),password});if(signed.error)throw signed.error;
