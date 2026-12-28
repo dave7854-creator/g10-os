@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+type SearchRow = { customer_id:string|null; first_name:string|null; last_name:string|null; phone:string|null;
+  email:string|null; address:string|null; customer_name:string|null; company_name:string|null; customer_active:boolean|null; vehicle_id:string|null; vin:string|null; year:string|null;
+  make:string|null; model:string|null; trim:string|null; mileage:number|null; vehicle_name:string|null; license_tag:string|null; license_state:string|null; engine:string|null; vehicle_active:boolean|null; customer_updated_at:string|null; vehicle_updated_at:string|null };
+
+export function StaffImportSearch({ operationsClient, onOperationsLock }: { operationsClient?: SupabaseClient; onOperationsLock?: () => void } = {}) {
+  // Separate memory-only auth session; never reuse the employee PIN session or
+  // customer portal's credentials. The RPC itself enforces staff membership.
+  const [client] = useState(() => operationsClient ?? createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+    auth:{persistSession:false, autoRefreshToken:false, detectSessionInUrl:false, storageKey:'fortpeck-staff-import'}
+  }));
+  const [signedIn,setSignedIn]=useState(!!operationsClient);
+  const [email,setEmail]=useState('');
+  const [password,setPassword]=useState('');
+  const [query,setQuery]=useState('');
+  const [rows,setRows]=useState<SearchRow[]>([]);
+  const [searched,setSearched]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [message,setMessage]=useState('');
+  const [edit,setEdit]=useState<{kind:'customer'|'vehicle';row:SearchRow|null;create:boolean}|null>(null);
+  const request=useRef(0);
+  useEffect(()=>()=>{ request.current++; if(!operationsClient) void client.auth.signOut({scope:'local'}); },[client,operationsClient]);
+  async function login(e:React.FormEvent) {
+    e.preventDefault(); if(busy)return;
+    setBusy(true);setError('');const n=++request.current;
+    try {
+      const signIn=await client.auth.signInWithPassword({email:email.trim(),password});
+      if(request.current!==n)return;
+      if(signIn.error)throw signIn.error;
+      // Validate membership before showing search without requesting records:
+      // an authorized RPC must reject a one-character query with input error.
+      const check=await client.rpc('fortpeck_staff_import_search',{search_text:''});
+      if(request.current!==n)return;
+      if(check.error?.code!=='22023')throw new Error('Staff access is not enabled.');
+      setSignedIn(true);
+    } catch {
+      void client.auth.signOut({scope:'local'});
+      if(request.current===n)setError('Unable to sign in to staff search. Verify account access with your administrator.');
+    } finally {if(request.current===n){setPassword('');setBusy(false);}}
+  }
+  async function search(e:React.FormEvent) {
+    e.preventDefault(); if(busy||query.trim().length<2)return;
+    setBusy(true);setError('');setRows([]);setSearched(false);const n=++request.current;
+    try {
+      const result=await client.rpc('fortpeck_staff_import_search',{search_text:query.trim()});
+      if(request.current!==n)return;
+      if(result.error)throw result.error;
+      setRows((result.data??[]) as SearchRow[]);setSearched(true);
+    } catch {
+      if(request.current===n)setError('Search failed. Confirm your staff access and connection; no records were returned.');
+    } finally {if(request.current===n)setBusy(false);}
+  }
+  function lock(){
+    if(onOperationsLock){onOperationsLock();return;}
+    request.current++;setSignedIn(false);setRows([]);setPassword('');setQuery('');setSearched(false);setBusy(false);setError('');setEdit(null);setMessage('');
+    void client.auth.signOut({scope:'local'});
+  }
+  async function save(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault(); if(busy||!edit)return;
+    const data=new FormData(e.currentTarget);const val=(k:string)=>String(data.get(k)??'').trim()||null;
+    const active=val('active')==='true'?true:val('active')==='false'?false:null;
+    const row=edit.row; const id=edit.create?null:edit.kind==='customer'?row?.customer_id:row?.vehicle_id;
+    const expected=edit.create?null:edit.kind==='customer'?row?.customer_updated_at:row?.vehicle_updated_at;
+    const mileage=val('mileage')===null?null:Number(val('mileage'));
+    if(mileage!==null&&(!Number.isFinite(mileage)||mileage<0)){setError('Enter a valid nonnegative mileage.');return;}
+    setBusy(true);setError('');setMessage('');const n=++request.current;
+    try {
+      const result=edit.kind==='customer'?await client.rpc('fortpeck_staff_save_customer',{p_id:id,p_expected:expected,p_first:val('first_name'),p_last:val('last_name'),p_name:val('customer_name'),p_company:val('company_name'),p_phone:val('phone'),p_email:val('email'),p_address:val('address'),p_active:active}):await client.rpc('fortpeck_staff_save_vehicle',{p_id:id,p_expected:expected,p_customer_id:row?.customer_id??null,p_vin:val('vin'),p_year:val('year'),p_make:val('make'),p_model:val('model'),p_trim:val('trim'),p_name:val('vehicle_name'),p_plate:val('license_tag'),p_state:val('license_state'),p_engine:val('engine'),p_mileage:mileage,p_active:active});
+      if(request.current!==n)return;
+      if(result.error)throw result.error;
+      setEdit(null);setRows([]);setSearched(false);setMessage('Saved. Search again to see the updated record.');
+    } catch (err){if(request.current===n)setError((err as {code?:string}).code==='40001'?'Record changed. Cancel and search again before editing.':'Unable to save. Check staff access and required fields.');}
+    finally{if(request.current===n)setBusy(false);}
+  }
+  return <section className="space-y-4 text-white" aria-label="Imported customer search">
+    <h1 className="text-xl font-bold">Imported Customers & Vehicles</h1>
+    <p className="text-sm text-slate-400">Staff-only customer and vehicle records. Imported records do not activate customer portals.</p>
+    {message&&<p role="status" className="text-green-300">{message}</p>}
+    {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
+    {!signedIn?<form onSubmit={login} className="space-y-3">
+      <label className="block">Staff email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" className="block w-full rounded bg-slate-800 p-3" /></label>
+      <label className="block">Staff password<input type="password" required value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" className="block w-full rounded bg-slate-800 p-3"/></label>
+      <button disabled={busy} className="rounded bg-red-600 px-4 py-2">{busy?'Signing in…':'Staff sign in'}</button>
+    </form>:<>
+      <button type="button" className="underline text-sm" onClick={lock}>Lock staff search</button>
+      <button disabled={busy} onClick={()=>setEdit({kind:'customer',row:null,create:true})} className="block rounded bg-cyan-700 px-4 py-2">Add customer</button>
+      {edit&&<form onSubmit={save} className="rounded bg-slate-800 p-4 space-y-3">
+        <h2 className="font-bold">{edit.create?'Add':'Edit'} {edit.kind}</h2>
+        {(edit.kind==='customer'?[['first_name','First name'],['last_name','Last name'],['customer_name','Display name'],['company_name','Company'],['phone','Phone'],['email','Email'],['address','Address']]:[['vin','VIN'],['year','Year'],['make','Make'],['model','Model'],['trim','Trim'],['vehicle_name','Vehicle name'],['license_tag','Plate'],['license_state','Plate state'],['engine','Engine'],['mileage','Mileage']]).map(([k,label])=><label key={k} className="block">{label}<input name={k} type={k==='mileage'?'number':'text'} step={k==='mileage'?'any':undefined} min={k==='mileage'?0:undefined} defaultValue={edit.create?'':String(edit.row?.[k as keyof SearchRow]??'')} className="block w-full rounded bg-slate-900 p-2" /></label>)}
+        <label className="block">Active<select name="active" defaultValue={edit.create?'true':String((edit.kind==='customer'?edit.row?.customer_active:edit.row?.vehicle_active)??'')} className="block rounded bg-slate-900 p-2"><option value="true">Active</option><option value="false">Inactive</option><option value="">Unknown</option></select></label>
+        <button disabled={busy} className="rounded bg-red-600 px-4 py-2">Save</button><button type="button" disabled={busy} onClick={()=>setEdit(null)} className="ml-3 underline">Cancel</button>
+      </form>}
+      <form onSubmit={search} className="space-y-2">
+        <label className="block">Search customer name, phone, email, VIN or vehicle<input value={query} onChange={e=>setQuery(e.target.value)} minLength={2} maxLength={120} required className="block w-full rounded bg-slate-800 p-3" /></label>
+        <button disabled={busy||query.trim().length<2} className="rounded bg-red-600 px-4 py-2">{busy?'Searching…':'Search'}</button>
+      </form>
+      {searched&&<p className="text-sm text-slate-400">{rows.length===0?'No matches':rows.length===50?'Showing first 50 matches; refine your search.':rows.length+' matching records'}</p>}
+      <div className="grid gap-2">
+        {rows.map(r=><article key={JSON.stringify([r.customer_id,r.vehicle_id])} className="rounded bg-slate-800 p-3">
+          <h2 className="font-semibold">{r.customer_name||[r.first_name,r.last_name].filter(Boolean).join(' ')||r.company_name||'Customer not linked'}</h2>
+          {r.company_name&&<p>{r.company_name}</p>}{r.customer_active===false&&<p className="text-slate-400">Inactive customer</p>}<p>{r.phone||''} {r.email||''}</p><p>{r.address||''}</p>
+          {r.vehicle_id&&<><p className="mt-2 font-semibold">{[r.year,r.make,r.model,r.trim].filter(Boolean).join(' ')}</p><p>VIN: {r.vin||'Unknown'}</p>{r.license_tag&&<p>Plate: {r.license_tag} {r.license_state||''}</p>}{r.engine&&<p>Engine: {r.engine}</p>}{r.vehicle_active===false&&<p className="text-slate-400">Inactive vehicle</p>}{r.mileage!==null&&<p>Mileage: {r.mileage}</p>}</>}
+          <div className="flex gap-3 flex-wrap mt-2">{r.customer_id&&<><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'customer',row:r,create:false})} className="underline">Edit customer</button><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:r,create:true})} className="underline">Add vehicle</button></>}{r.vehicle_id&&<button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:r,create:false})} className="underline">Edit vehicle</button>}</div>
+        </article>)}
+      </div>
+    </>}
+  </section>;
+}
