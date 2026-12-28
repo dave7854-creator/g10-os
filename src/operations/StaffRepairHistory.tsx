@@ -22,9 +22,9 @@ export function StaffRepairHistory({client,browse=false}:{client:SupabaseClient;
  {detail&&<article className="bg-slate-800 rounded p-4 space-y-3">
  <div className="flex justify-between"><h3 className="font-bold">Original work order {value(detail.order.WoNumber)}</h3><button onClick={()=>setDetail(null)}>Close</button></div>
  <p>{value(detail.order.Status)} · {value(detail.order.CreatedOn)}</p><p className="whitespace-pre-wrap">{value(detail.order.Note)}</p>
- <details><summary>All original work order fields</summary><dl>{Object.entries(detail.order).map(([k,v])=><div className="grid grid-cols-2 gap-2 text-sm" key={k}><dt>{k}</dt><dd className="whitespace-pre-wrap break-all">{value(v)}</dd></div>)}</dl></details>
+
  <h4 className="font-bold">Original line items ({detail.lines.length})</h4>
- {detail.lines.map((l,i)=><details key={i} className="rounded bg-slate-900 p-2"><summary>{value(l.Description)||value(l.DisplayItem)||value(l.ItemType)||'Original line item'} · {value(l.Total)}</summary><dl>{Object.entries(l).map(([k,v])=><div key={k} className="grid grid-cols-2 gap-2 text-sm"><dt>{k}</dt><dd className="whitespace-pre-wrap break-all">{value(v)}</dd></div>)}</dl></details>)}
+ {detail.lines.map((l,i)=><details key={i} className="rounded bg-slate-900 p-2"><summary>{value(l.Description)||value(l.DisplayItem)||value(l.ItemType)||'Original line item'} · {value(l.Total)}</summary><p className="text-sm text-slate-300 break-words">{value(l.Description)||value(l.DisplayItem)||value(l.ItemType)}</p></details>)}
  </article>}
  {listMode&&busy&&!detail&&<p className="text-slate-400">Loading previous work orders…</p>}{listMode&&!busy&&!error&&<p className="text-sm text-slate-400">{records.length?offset+1:0}–{offset+records.length} of {records[0]?.total_count??0} previous work orders</p>}
  {records.map(r=><button onClick={()=>void open(r.source_id)} disabled={busy} key={r.source_id} className="block text-left rounded bg-slate-800 w-full p-3"><strong>WO {r.work_order_number??r.source_id} · {r.customer_label}</strong><p>{r.vehicle_label}</p><p className="text-sm text-slate-400">{r.source_status} · {r.source_created_on} · {r.line_count} lines</p></button>)}
