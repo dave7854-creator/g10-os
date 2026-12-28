@@ -71,6 +71,7 @@ export function StaffImportSearch({ operationsClient, onOperationsLock,onOpenRep
     const data=new FormData(e.currentTarget);const val=(k:string)=>String(data.get(k)??'').trim()||null;
     const row=edit.row;
     const simpleCustomer=!!operationsClient&&edit.kind==='customer';
+    const createWithVehicle=simpleCustomer&&edit.create;
     const original=(k:keyof SearchRow)=>edit.create?null:row?.[k]??null;
     const field=(k:'first_name'|'last_name'|'customer_name'|'company_name'|'phone'|'email')=>simpleCustomer&&!edit.create&&!customerDirty.current.has(k)?original(k) as string|null:val(k);
     let address=val('address');
@@ -83,8 +84,24 @@ export function StaffImportSearch({ operationsClient, onOperationsLock,onOpenRep
     const expected=edit.create?null:edit.kind==='customer'?row?.customer_updated_at:row?.vehicle_updated_at;
     const mileage=val('mileage')===null?null:Number(val('mileage'));
     if(mileage!==null&&(!Number.isFinite(mileage)||mileage<0)){setError('Enter a valid nonnegative mileage.');return;}
+    if(createWithVehicle&&!val('vin')&&!val('license_tag')&&(!val('make')||!val('model'))){setError('Enter the VIN, plate, or both vehicle make and model.');return;}
     setBusy(true);setError('');setMessage('');const n=++request.current;
     try {
+      if(createWithVehicle){
+        const result=await client.rpc('fortpeck_staff_create_customer_vehicle',{p_first:field('first_name'),p_last:field('last_name'),p_name:field('customer_name'),p_company:field('company_name'),p_phone:field('phone'),p_email:field('email'),p_address:address,p_active:active,p_vin:val('vin'),p_year:val('year'),p_make:val('make'),p_model:val('model'),p_trim:val('trim'),p_plate:val('license_tag'),p_plate_state:val('license_state'),p_engine:val('engine'),p_mileage:mileage});
+        if(request.current!==n)return;
+        if(result.error)throw result.error;
+        const created=result.data as SearchRow|null;
+        setEdit(null);setBrowse(false);
+        if(!created?.customer_id||!created.vehicle_id){
+          setRows([]);setSelected(null);setSearched(false);setMessage('Customer and vehicle saved. Search to view the linked records.');return;
+        }
+        // Use the exact newly-created linked row and server timestamps; do not rely on
+        // a possibly ambiguous name or VIN search to identify the customer.
+        setRows([created]);setSearched(true);setSelected(created);
+        setQuery(([created.first_name,created.last_name].filter(Boolean).join(' ')||created.customer_name||created.company_name||created.vin||'').slice(0,120));
+        setMessage('Customer and vehicle saved.');return;
+      }
       const result=edit.kind==='customer'?await client.rpc('fortpeck_staff_save_customer',{p_id:id,p_expected:expected,p_first:field('first_name'),p_last:field('last_name'),p_name:field('customer_name'),p_company:field('company_name'),p_phone:field('phone'),p_email:field('email'),p_address:address,p_active:active}):await client.rpc('fortpeck_staff_save_vehicle',{p_id:id,p_expected:expected,p_customer_id:row?.customer_id??null,p_vin:val('vin'),p_year:val('year'),p_make:val('make'),p_model:val('model'),p_trim:val('trim'),p_name:val('vehicle_name'),p_plate:val('license_tag'),p_state:val('license_state'),p_engine:val('engine'),p_mileage:mileage,p_active:active});
       if(request.current!==n)return;
       if(result.error)throw result.error;
@@ -106,9 +123,9 @@ export function StaffImportSearch({ operationsClient, onOperationsLock,onOpenRep
     </form>:<>
       {!operationsClient&&<button type="button" className="underline text-sm" onClick={lock}>Lock staff search</button>}
       {operationsClient&&<div className="flex flex-wrap gap-2"><button disabled={busy||!!edit} onClick={()=>{setBrowse(true);setSelected(null);}} className={'rounded px-3 py-2 '+(browse?'bg-cyan-700':'bg-slate-800')}>Browse vehicles</button><button disabled={busy||!!edit} onClick={()=>{setBrowse(false);setSelected(null);}} className={'rounded px-3 py-2 '+(!browse?'bg-cyan-700':'bg-slate-800')}>Find customers</button></div>}
-      <button disabled={busy} onClick={()=>{setBrowse(false);setEdit({kind:'customer',row:null,create:true});}} className="block rounded bg-cyan-700 px-4 py-2">Add customer</button>
+      <button disabled={busy} onClick={()=>{setBrowse(false);setEdit({kind:'customer',row:null,create:true});}} className="block rounded bg-cyan-700 px-4 py-2">{operationsClient?'Add customer & vehicle':'Add customer'}</button>
       {edit&&<form key={`${edit.kind}:${edit.create?'new':edit.row?.customer_id??''}:${edit.row?.vehicle_id??''}`} onChange={e=>{const name=(e.target as HTMLInputElement).name;if(edit.kind==='customer'&&name)customerDirty.current.add(name);}} onSubmit={save} className="rounded bg-slate-800 p-4 space-y-3">
-        <h2 className="font-bold">{edit.create?'Add':'Edit'} {edit.kind}</h2>
+        <h2 className="font-bold">{edit.create&&edit.kind==='customer'&&operationsClient?'Add customer & vehicle':(edit.create?'Add ':'Edit ')+edit.kind}</h2>
         {edit.kind==='customer'&&operationsClient ? <>
           <div className="grid grid-cols-2 gap-3">
             {([['first_name','First name'],['last_name','Last name']] as const).map(([k,label])=><label className="block" key={k}>{label}<input name={k} autoComplete={k==='first_name'?'given-name':'family-name'} defaultValue={edit.create?'':String(edit.row?.[k]??'')} className="block w-full rounded bg-slate-900 p-2"/></label>)}
@@ -126,11 +143,21 @@ export function StaffImportSearch({ operationsClient, onOperationsLock,onOpenRep
             <p className="text-xs text-slate-400">City and state edits keep the recorded street and ZIP. Edit Full address instead if those also need to change.</p>
             <label className="block">Active<select name="active" defaultValue={edit.create?'true':String(edit.row?.customer_active??'')} className="block rounded bg-slate-900 p-2"><option value="true">Active</option><option value="false">Inactive</option><option value="">Unknown</option></select></label>
           </details>
+          {edit.create&&<fieldset className="border border-slate-600 rounded-xl p-3 space-y-3">
+            <legend className="px-2 font-semibold"><span className="inline-flex items-center gap-2"><Car size={18} className="text-cyan-400"/> First vehicle</span></legend>
+            <p className="text-sm text-slate-300">Enter a VIN, plate, or make and model. The vehicle will be saved to this customer.</p>
+            <label className="block">VIN <span className="text-sm text-slate-400">(optional)</span><input name="vin" autoCapitalize="characters" className="block w-full rounded bg-slate-900 p-2"/></label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {([['year','Year'],['make','Make'],['model','Model'],['trim','Trim'],['engine','Engine']] as const).map(([k,label])=><label key={k} className="block">{label}<input name={k} inputMode={k==='year'?'numeric':undefined} className="block w-full rounded bg-slate-900 p-2"/></label>)}
+            </div>
+            <div className="grid grid-cols-3 gap-3"><label className="block col-span-2">Plate<input name="license_tag" className="block w-full rounded bg-slate-900 p-2"/></label><label className="block">Plate state<input name="license_state" maxLength={2} autoCapitalize="characters" className="block w-full rounded bg-slate-900 p-2 uppercase"/></label></div>
+            <label className="block">Odometer (miles)<input name="mileage" type="number" min={0} step="any" className="block w-full rounded bg-slate-900 p-2"/></label>
+          </fieldset>}
         </> : <>
         {(edit.kind==='customer'?[['first_name','First name'],['last_name','Last name'],['customer_name','Display name'],['company_name','Company'],['phone','Phone'],['email','Email'],['address','Address']]:[['vin','VIN'],['year','Year'],['make','Make'],['model','Model'],['trim','Trim'],['vehicle_name','Vehicle name'],['license_tag','Plate'],['license_state','Plate state'],['engine','Engine'],['mileage','Mileage']]).map(([k,label])=><label key={k} className="block">{label}<input name={k} type={k==='mileage'?'number':'text'} step={k==='mileage'?'any':undefined} min={k==='mileage'?0:undefined} defaultValue={edit.create?'':String(edit.row?.[k as keyof SearchRow]??'')} className="block w-full rounded bg-slate-900 p-2" /></label>)}
         <label className="block">Active<select name="active" defaultValue={edit.create?'true':String((edit.kind==='customer'?edit.row?.customer_active:edit.row?.vehicle_active)??'')} className="block rounded bg-slate-900 p-2"><option value="true">Active</option><option value="false">Inactive</option><option value="">Unknown</option></select></label>
         </>}
-        <button disabled={busy} className="rounded bg-red-600 px-4 py-2">Save</button><button type="button" disabled={busy} onClick={()=>setEdit(null)} className="ml-3 underline">Cancel</button>
+        <button disabled={busy} className="rounded bg-red-600 px-4 py-2">{busy?'Saving…':edit.kind==='customer'&&edit.create&&operationsClient?'Save customer & vehicle':'Save'}</button><button type="button" disabled={busy} onClick={()=>setEdit(null)} className="ml-3 underline">Cancel</button>
       </form>}
       <form onSubmit={search} className="space-y-2">
         <label className="block">Search customer name, phone, email, VIN or vehicle<input value={query} onChange={e=>setQuery(e.target.value)} minLength={2} maxLength={120} required className="block w-full rounded bg-slate-800 p-3" /></label>
