@@ -48,5 +48,5 @@ export async function lockOperationsSession(){
  // Explicit sign-out, unlike ordinary app PIN lock. Revoke this refresh session
  // through Auth where available, then clear both local copies regardless of network.
  try{if(client)await client.auth.signOut({scope:'local'});}
- finally{generation++;pauseOperationsSession();client=null;storage.removeItem(storageKey);storage.removeItem(employeeKey);sessionStorage.removeItem(activityKey);localStorage.removeItem(rememberKey);}
+ finally{pauseOperationsSession();storage.removeItem(storageKey);sessionStorage.removeItem(activityKey);localStorage.removeItem(rememberKey);storage.removeItem(employeeKey);}
 }
