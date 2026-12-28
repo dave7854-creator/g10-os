@@ -14,7 +14,7 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  const [remember,setRemember]=useState(isRememberedDevice);
  const [pastedLink,setPastedLink]=useState('');
  const [resendUntil,setResendUntil]=useState(0),[resendSeconds,setResendSeconds]=useState(0);
- useEffect(()=>{if(!resendUntil)return;const update=()=>setResendSeconds(Math.max(0,Math.ceil((resendUntil-Date.now())/1000)));update();const timer=window.setInterval(update,1000);return()=>window.clearInterval(timer);},[resendUntil]);
+ useEffect(()=>{if(!resendUntil)return;const update=()=>{const remaining=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));setResendSeconds(remaining);if(!remaining)setResendUntil(0);};update();const timer=window.setInterval(update,1000);return()=>window.clearInterval(timer);},[resendUntil]);
  function startResendCooldown(){setResendSeconds(60);setResendUntil(Date.now()+60000);}
  const [otp,setOtp]=useState(''),[codeEmail,setCodeEmail]=useState('');
  const [showPasswordSetup,setShowPasswordSetup]=useState(false),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
