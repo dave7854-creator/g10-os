@@ -4,6 +4,7 @@ import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {StaffImportSearch} from '../shop/StaffImportSearch';
 import {StaffImportedImpounds} from '../towing/StaffImportedImpounds';
 import {StaffRepairOrders} from './StaffRepairOrders';
+import {StaffRepairHistory} from './StaffRepairHistory';
 import '../index.css';
 
 const target='https://qzdufnazgmpicpfuzkzc.supabase.co';
@@ -12,7 +13,7 @@ const key=String(import.meta.env.VITE_OPERATIONS_SUPABASE_ANON_KEY??'sb_publisha
 function publicKey(k:string){if(k.startsWith('sb_publishable_'))return true;try{const parts=k.split('.');return parts.length===3&&JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/'))).role==='anon';}catch{return false;}}
 function OperationsApp({client}:{client:SupabaseClient}){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[authenticated,setAuthenticated]=useState(false);
- const [tab,setTab]=useState<'customers'|'impounds'|'repair'>('customers'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [tab,setTab]=useState<'customers'|'impounds'|'repair'|'history'>('customers'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const epoch=useRef(0),lastActivity=useRef(Date.now());
  async function verifySession(){const user=await client.auth.getUser();if(user.error||!user.data.user)throw new Error('No verified staff identity');const check=await client.rpc('fortpeck_staff_import_search',{search_text:''});if(check.error?.code!=='22023')throw new Error('Not allowlisted');}
  useEffect(()=>{const n=epoch.current;void(async()=>{const session=await client.auth.getSession();if(!session.data.session||epoch.current!==n)return;setBusy(true);try{await verifySession();if(epoch.current===n)setAuthenticated(true);}catch{await client.auth.signOut({scope:'local'});if(epoch.current===n)setError('Staff access is not granted.');}finally{if(epoch.current===n)setBusy(false);}})();},[client]);
@@ -36,9 +37,10 @@ function OperationsApp({client}:{client:SupabaseClient}){
  <label className="block">Staff email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <button disabled={busy} className="rounded bg-red-600 p-3">{busy?'Please wait…':'Sign in with password'}</button><button type="button" disabled={busy||!email.trim()} onClick={()=>void sendMagicLink()} className="block underline">Email me a sign-in link</button></form>:<>
- <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['customers','Customers & vehicles'],['repair','Repair work orders'],['impounds','Active impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
+ <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['customers','Customers & vehicles'],['repair','Repair work orders'],['history','Repair history'],['impounds','Active impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
  {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={()=>void lock()}/>}
  {tab==='repair'&&<StaffRepairOrders client={client}/>}
+ {tab==='history'&&<StaffRepairHistory client={client}/>}
  {tab==='impounds'&&<StaffImportedImpounds operationsClient={client} onOperationsLock={()=>void lock()}/>}
  </>}
  </main>;
