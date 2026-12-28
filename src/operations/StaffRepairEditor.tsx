@@ -5,7 +5,6 @@ import {lineAmountCents as cents,repairAmounts} from './repairAmounts';
 import {RepairLineChooser} from './RepairLineChooser';
 import {Plus,ArrowLeft,Trash2,Pencil} from 'lucide-react';
 export type RepairKey={kind:'TRACS'|'Operations';id:string|null};
-const lineTypes=['Labor','Part','Item','Charge','Tire','Note','Job','Wheel'];
 export type Line={source_id?:string;parent_id?:string;original_qty?:string;original_rate?:string;original_total?:string;type:string;item:string;description:string;qty:string;rate:string;notes:string;total?:number|string|null;supplier?:string;guide_provider?:string;guide_reference?:string;book_hours?:string;supplier_cost?:string;save_to_catalog?:boolean};
 type Editor={work_order_number?:string;customer_id:string;customer_name:string;vehicle_id:string;vehicle_label:string;vin:string;phone:string;document_status:string;stage:string;created_date:string;odometer_in:string;odometer_out:string;invoice_notes:string;shop_percent:string;lines:Line[];updated_at:string|null;source_unverified?:boolean;description?:string;original_stage?:string;hierarchy_review_required?:boolean;reviewed_hierarchy?:boolean};
 type Vehicle={vehicle_id:string;vehicle_label:string;vin:string|null};
