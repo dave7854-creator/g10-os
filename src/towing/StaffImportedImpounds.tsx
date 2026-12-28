@@ -31,7 +31,7 @@ export function StaffImportedImpounds(){
  }
  async function save(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(!edit||busy)return;const fd=new FormData(e.currentTarget);
-  const values=IMPOUND_COLUMNS.map((_,i)=>String(fd.get('field'+i)??''));
+  const values=IMPOUND_COLUMNS.map((_,i)=>{const entered=String(fd.get('field'+i)??''); const old=edit.current_values[i]; const normalized=(v:string)=>v.replace(/\r\n?/g,'\n'); return normalized(entered)===normalized(old)?old:entered;});
   const n=++request.current;setBusy(true);setError('');setMessage('');
   try{const res=await client.rpc('fortpeck_staff_save_impound',{p_id:edit.source_call_id,p_expected:edit.updated_at,p_values:values});if(res.error)throw res.error;
    if(request.current!==n)return;setEdit(null);setMessage('Saved. Original source is retained.');
@@ -62,7 +62,7 @@ export function StaffImportedImpounds(){
    <p className="text-xs text-slate-400">Exact CSV preserves text verbatim. Spreadsheet-safe export prefixes formula-like values; neither changes stored records. Exports include all current imported rows.</p>
    <input aria-label="Search imported impounds" placeholder="Search call, VIN, plate, account, vehicle…" value={query} onChange={e=>setQuery(e.target.value)} className="block w-full rounded bg-slate-800 p-2"/>
    {edit&&<form onSubmit={save} className="space-y-2 rounded bg-slate-800 p-3" key={edit.source_call_id}>
-    <h3 className="font-bold">Edit impound</h3>{IMPOUND_COLUMNS.map((label,i)=><label key={i} className="block">{label||'Source blank-header field'}<input name={'field'+i} required={i===0} defaultValue={edit.current_values[i]} className="block w-full rounded bg-slate-900 p-2"/></label>)}
+    <h3 className="font-bold">Edit impound</h3>{IMPOUND_COLUMNS.map((label,i)=><label key={i} className="block">{label||'Source blank-header field'}<textarea name={'field'+i} required={i===0} rows={i===13?3:1} defaultValue={edit.current_values[i]} className="block w-full rounded bg-slate-900 p-2"/></label>)}
     <button disabled={busy} className="rounded bg-red-600 px-3 py-2">Save</button><button type="button" disabled={busy} onClick={()=>setEdit(null)} className="ml-3">Cancel</button>
    </form>}
    <p>{filtered.length} of {rows.length} imported records</p>
