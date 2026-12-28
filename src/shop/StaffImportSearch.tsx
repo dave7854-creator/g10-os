@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 type SearchRow = { customer_id:string|null; first_name:string|null; last_name:string|null; phone:string|null;
   email:string|null; address:string|null; customer_name:string|null; company_name:string|null; customer_active:boolean|null; vehicle_id:string|null; vin:string|null; year:string|null;
   make:string|null; model:string|null; trim:string|null; mileage:number|null; vehicle_name:string|null; license_tag:string|null; license_state:string|null; engine:string|null; vehicle_active:boolean|null; customer_updated_at:string|null; vehicle_updated_at:string|null };
 
-export function StaffImportSearch() {
+export function StaffImportSearch({ operationsClient, onOperationsLock }: { operationsClient?: SupabaseClient; onOperationsLock?: () => void } = {}) {
   // Separate memory-only auth session; never reuse the employee PIN session or
   // customer portal's credentials. The RPC itself enforces staff membership.
-  const [client] = useState(() => createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+  const [client] = useState(() => operationsClient ?? createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
     auth:{persistSession:false, autoRefreshToken:false, detectSessionInUrl:false, storageKey:'fortpeck-staff-import'}
   }));
-  const [signedIn,setSignedIn]=useState(false);
+  const [signedIn,setSignedIn]=useState(!!operationsClient);
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
   const [query,setQuery]=useState('');
@@ -22,7 +22,7 @@ export function StaffImportSearch() {
   const [message,setMessage]=useState('');
   const [edit,setEdit]=useState<{kind:'customer'|'vehicle';row:SearchRow|null;create:boolean}|null>(null);
   const request=useRef(0);
-  useEffect(()=>()=>{ request.current++; void client.auth.signOut({scope:'local'}); },[client]);
+  useEffect(()=>()=>{ request.current++; if(!operationsClient) void client.auth.signOut({scope:'local'}); },[client,operationsClient]);
   async function login(e:React.FormEvent) {
     e.preventDefault(); if(busy)return;
     setBusy(true);setError('');const n=++request.current;
@@ -54,6 +54,7 @@ export function StaffImportSearch() {
     } finally {if(request.current===n)setBusy(false);}
   }
   function lock(){
+    if(onOperationsLock){onOperationsLock();return;}
     request.current++;setSignedIn(false);setRows([]);setPassword('');setQuery('');setSearched(false);setBusy(false);setError('');setEdit(null);setMessage('');
     void client.auth.signOut({scope:'local'});
   }
