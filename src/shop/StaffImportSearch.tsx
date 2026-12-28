@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ChevronRight, User, Car, Phone, Mail, MapPin, ArrowLeft } from 'lucide-react';
 
 type SearchRow = { customer_id:string|null; first_name:string|null; last_name:string|null; phone:string|null;
   email:string|null; address:string|null; customer_name:string|null; company_name:string|null; customer_active:boolean|null; vehicle_id:string|null; vin:string|null; year:string|null;
@@ -17,6 +18,7 @@ export function StaffImportSearch({ operationsClient, onOperationsLock }: { oper
   const [query,setQuery]=useState('');
   const [rows,setRows]=useState<SearchRow[]>([]);
   const [searched,setSearched]=useState(false);
+  const [selected,setSelected]=useState<SearchRow|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
@@ -43,7 +45,7 @@ export function StaffImportSearch({ operationsClient, onOperationsLock }: { oper
   }
   async function search(e:React.FormEvent) {
     e.preventDefault(); if(busy||query.trim().length<2)return;
-    setBusy(true);setError('');setRows([]);setSearched(false);const n=++request.current;
+    setBusy(true);setError('');setRows([]);setSearched(false);setSelected(null);const n=++request.current;
     try {
       const result=await client.rpc('fortpeck_staff_import_search',{search_text:query.trim()});
       if(request.current!==n)return;
@@ -71,13 +73,15 @@ export function StaffImportSearch({ operationsClient, onOperationsLock }: { oper
       const result=edit.kind==='customer'?await client.rpc('fortpeck_staff_save_customer',{p_id:id,p_expected:expected,p_first:val('first_name'),p_last:val('last_name'),p_name:val('customer_name'),p_company:val('company_name'),p_phone:val('phone'),p_email:val('email'),p_address:val('address'),p_active:active}):await client.rpc('fortpeck_staff_save_vehicle',{p_id:id,p_expected:expected,p_customer_id:row?.customer_id??null,p_vin:val('vin'),p_year:val('year'),p_make:val('make'),p_model:val('model'),p_trim:val('trim'),p_name:val('vehicle_name'),p_plate:val('license_tag'),p_state:val('license_state'),p_engine:val('engine'),p_mileage:mileage,p_active:active});
       if(request.current!==n)return;
       if(result.error)throw result.error;
-      setEdit(null);setRows([]);setSearched(false);setMessage('Saved. Search again to see the updated record.');
+      setEdit(null);setSelected(null);setMessage('Saved.');
+      const nextQuery=query.trim().length>=2?query.trim():(val('customer_name')||[val('first_name'),val('last_name')].filter(Boolean).join(' ')||val('company_name')||val('vin')||'');
+      if(nextQuery.length>=2){setQuery(nextQuery);const fresh=await client.rpc('fortpeck_staff_import_search',{search_text:nextQuery});if(request.current===n){setRows((fresh.data??[]) as SearchRow[]);setSearched(!fresh.error);if(fresh.error)setError('Saved, but search refresh failed.');}}else{setRows([]);setSearched(false);}
     } catch (err){if(request.current===n)setError((err as {code?:string}).code==='40001'?'Record changed. Cancel and search again before editing.':'Unable to save. Check staff access and required fields.');}
     finally{if(request.current===n)setBusy(false);}
   }
   return <section className="space-y-4 text-white" aria-label="Imported customer search">
-    <h1 className="text-xl font-bold">Imported Customers & Vehicles</h1>
-    <p className="text-sm text-slate-400">Staff-only customer and vehicle records. Imported records do not activate customer portals.</p>
+    <div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-cyan-500/15 grid place-items-center"><User className="text-cyan-400" size={23}/></div><div><h1 className="text-xl font-bold">Customers & Vehicles</h1><p className="text-slate-400 text-sm">Find customers and their vehicles</p></div></div>
+
     {message&&<p role="status" className="text-green-300">{message}</p>}
     {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
     {!signedIn?<form onSubmit={login} className="space-y-3">
@@ -98,14 +102,21 @@ export function StaffImportSearch({ operationsClient, onOperationsLock }: { oper
         <button disabled={busy||query.trim().length<2} className="rounded bg-red-600 px-4 py-2">{busy?'Searching…':'Search'}</button>
       </form>
       {searched&&<p className="text-sm text-slate-400">{rows.length===0?'No matches':rows.length===50?'Showing first 50 matches; refine your search.':rows.length+' matching records'}</p>}
-      <div className="grid gap-2">
-        {rows.map(r=><article key={JSON.stringify([r.customer_id,r.vehicle_id])} className="rounded bg-slate-800 p-3">
-          <h2 className="font-semibold">{r.customer_name||[r.first_name,r.last_name].filter(Boolean).join(' ')||r.company_name||'Customer not linked'}</h2>
-          {r.company_name&&<p>{r.company_name}</p>}{r.customer_active===false&&<p className="text-slate-400">Inactive customer</p>}<p>{r.phone||''} {r.email||''}</p><p>{r.address||''}</p>
-          {r.vehicle_id&&<><p className="mt-2 font-semibold">{[r.year,r.make,r.model,r.trim].filter(Boolean).join(' ')}</p><p>VIN: {r.vin||'Unknown'}</p>{r.license_tag&&<p>Plate: {r.license_tag} {r.license_state||''}</p>}{r.engine&&<p>Engine: {r.engine}</p>}{r.vehicle_active===false&&<p className="text-slate-400">Inactive vehicle</p>}{r.mileage!==null&&<p>Mileage: {r.mileage}</p>}</>}
-          <div className="flex gap-3 flex-wrap mt-2">{r.customer_id&&<><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'customer',row:r,create:false})} className="underline">Edit customer</button><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:r,create:true})} className="underline">Add vehicle</button></>}{r.vehicle_id&&<button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:r,create:false})} className="underline">Edit vehicle</button>}</div>
-        </article>)}
-      </div>
+      {selected ? <article className="rounded-2xl border border-slate-700 bg-slate-800/70 p-4 space-y-4">
+        <button disabled={busy||!!edit} onClick={()=>setSelected(null)} className="flex items-center gap-2 text-sm text-slate-400"><ArrowLeft size={16}/> Back to results</button>
+        <div className="flex items-center gap-3"><div className="w-12 h-12 rounded-2xl bg-cyan-500/15 grid place-items-center"><User className="text-cyan-400" size={24}/></div><div><h2 className="font-bold text-lg">{selected.customer_name||[selected.first_name,selected.last_name].filter(Boolean).join(' ')||selected.company_name||'Unlinked vehicle'}</h2>{selected.company_name&&<p className="text-slate-400">{selected.company_name}</p>}</div></div>
+        <div className="space-y-2 text-sm text-slate-300">
+          <p className="flex gap-2"><Phone size={16}/>{selected.phone||'No phone recorded'}</p><p className="flex gap-2"><Mail size={16}/>{selected.email||'No email recorded'}</p><p className="flex gap-2"><MapPin size={16}/>{selected.address||'No address recorded'}</p>
+          {selected.customer_active===false&&<p className="text-amber-400">Inactive customer</p>}
+        </div>
+        {selected.vehicle_id&&<div className="rounded-xl bg-slate-900/70 p-4 space-y-2"><h3 className="flex gap-2 font-bold"><Car size={21} className="text-cyan-400"/>{[selected.year,selected.make,selected.model,selected.trim].filter(Boolean).join(' ')||selected.vehicle_name||'Vehicle'}</h3><p className="text-sm">VIN: <span className="font-mono">{selected.vin||'Not recorded'}</span></p><p className="text-sm">Plate: {selected.license_tag||'Not recorded'} {selected.license_state||''}</p>{selected.engine&&<p className="text-sm">Engine: {selected.engine}</p>}{selected.mileage!==null&&<p className="text-sm">Mileage: {selected.mileage}</p>}{selected.vehicle_active===false&&<p className="text-amber-400 text-sm">Inactive vehicle</p>}</div>}
+        <div className="flex gap-2 flex-wrap">{selected.customer_id&&<><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'customer',row:selected,create:false})} className="rounded-xl bg-cyan-700 px-3 py-2 font-medium text-sm">Edit customer</button><button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:selected,create:true})} className="rounded-xl bg-slate-700 px-3 py-2 text-sm">Add vehicle</button></>}{selected.vehicle_id&&<button disabled={busy||!!edit} onClick={()=>setEdit({kind:'vehicle',row:selected,create:false})} className="rounded-xl bg-slate-700 px-3 py-2 text-sm">Edit vehicle</button>}</div>
+      </article> : <div className="grid gap-2">
+        {rows.map(row=><button type="button" disabled={busy||!!edit} onClick={()=>setSelected(row)} key={JSON.stringify([row.customer_id,row.vehicle_id])} className="flex gap-3 items-center text-left rounded-2xl border border-slate-700 bg-slate-800/60 p-4 hover:bg-slate-800">
+          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 grid place-items-center flex-shrink-0"><User size={20} className="text-cyan-400"/></div>
+          <div className="min-w-0 flex-1"><h2 className="font-semibold text-white">{row.customer_name||[row.first_name,row.last_name].filter(Boolean).join(' ')||row.company_name||'Unlinked vehicle'}</h2><p className="text-sm text-slate-400">{row.phone||row.email||'No contact recorded'}</p>{row.vehicle_id&&<p className="text-sm mt-1">{[row.year,row.make,row.model].filter(Boolean).join(' ')} · {row.vin||row.license_tag||'No VIN/plate'}</p>}</div><ChevronRight size={20} className="text-slate-500"/>
+        </button>)}
+      </div>}
     </>}
   </section>;
 }
