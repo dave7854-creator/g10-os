@@ -81,15 +81,15 @@ BEGIN
  lines:=p_values->'lines';
  IF lines IS NULL OR jsonb_typeof(lines)<>'array' OR jsonb_array_length(lines)>500 THEN RAISE EXCEPTION 'Invalid charge lines' USING ERRCODE='22023'; END IF;
  FOR l IN SELECT value FROM jsonb_array_elements(lines) LOOP
- IF jsonb_typeof(l)<>'object' OR coalesce(l->>'type','') NOT IN ('Labor','Part','Item') OR length(coalesce(l->>'item',''))>500 OR length(coalesce(l->>'description',''))>10000
+ IF jsonb_typeof(l)<>'object' OR coalesce(l->>'type','') NOT IN ('Labor','Part','Item') OR length(coalesce(l->>'item',''))>500 OR length(coalesce(l->>'description',''))>10000 OR length(coalesce(l->>'notes',''))>10000
  THEN RAISE EXCEPTION 'Invalid charge line' USING ERRCODE='22023'; END IF;
  qty:=nullif(l->>'qty','')::numeric; rate:=nullif(l->>'rate','')::numeric;
  IF qty IS NULL OR rate IS NULL OR qty<0 OR qty>1000000 OR rate<0 OR rate>1000000 THEN RAISE EXCEPTION 'Enter quantity and rate' USING ERRCODE='22023'; END IF;
  amount:=round(qty*rate,2);
  IF l->>'type'='Labor' THEN labor:=labor+amount; ELSIF l->>'type'='Part' THEN parts:=parts+amount; ELSE items:=items+amount; END IF;
- clean:=clean||jsonb_build_array(jsonb_build_object('type',l->>'type','item',l->>'item','description',l->>'description','qty',qty,'rate',rate,'total',amount));
+ clean:=clean||jsonb_build_array(jsonb_build_object('type',l->>'type','item',l->>'item','description',l->>'description','notes',l->>'notes','qty',qty,'rate',rate,'total',amount));
  END LOOP;
- supplies:=round((labor+parts+items)*coalesce(pct,0)/100,2);
+ supplies:=round(labor*coalesce(pct,0)/100,2);
  IF rid IS NULL THEN
  IF p_kind<>'Operations' OR p_expected IS NOT NULL THEN RAISE EXCEPTION 'Invalid new work order' USING ERRCODE='22023'; END IF;
  base_status:=CASE WHEN doc='Canceled' THEN 'cancelled' WHEN doc='Estimate' THEN 'estimate' WHEN st='Completed' THEN 'completed' WHEN st='Waiting for Parts' THEN 'waiting_parts' WHEN st='In Progress' THEN 'in_progress' ELSE 'approved' END;
