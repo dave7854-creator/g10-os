@@ -1,4 +1,4 @@
-export type Screen = 'home' | 'intake' | 'vehicles' | 'dismantling' | 'inventory' | 'orders' | 'ebay' | 'inquiries' | 'clockin' | 'timesheet' | 'settings' | 'towing' | 'shop' | 'parts' | 'messages' | 'prepare' | 'customer-accounts';
+export type Screen = 'home' | 'intake' | 'vehicles' | 'dismantling' | 'inventory' | 'orders' | 'ebay' | 'inquiries' | 'clockin' | 'timesheet' | 'settings' | 'towing' | 'shop' | 'parts' | 'messages' | 'prepare' | 'customer-accounts' | 'operations';
 
 export type VehicleStatus = string;
 
