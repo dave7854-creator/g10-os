@@ -44,8 +44,9 @@ BEGIN
  IF NOT FOUND THEN RETURN NULL; END IF;
  result:=jsonb_build_object('source_kind',p_kind,'record_id',p_id,'work_order_number',o.work_order_number,'customer_id',o.customer_source_id,'vehicle_id',o.vehicle_source_id,
  'phone',coalesce(nullif(btrim(o.original_values->>'ContactPhone'),''),nullif(btrim(o.original_values->>'PhoneNbr'),'')),
- 'document_status',o.source_status,'stage',CASE WHEN lower(btrim(coalesce(o.original_values->>'WorkComplete','')))='true' AND nullif(btrim(o.original_values->>'CompletedOn'),'') IS NOT NULL THEN 'Completed' END,
- 'created_date',fortpeck_staff_import.recorded_date(o.source_created_on),'odometer_in',NULL,'odometer_out',NULL,'invoice_notes',o.original_values->>'Note','shop_percent',NULL,'lines','[]'::jsonb,'updated_at',NULL);
+ 'document_status',o.source_status,'stage',CASE WHEN lower(btrim(coalesce(o.original_values->>'WorkComplete','')))='true' AND nullif(btrim(o.original_values->>'CompletedOn'),'') IS NOT NULL THEN 'Completed' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='waiting for approval' THEN 'Waiting for Approval' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='in progress' THEN 'In Progress' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='completed' THEN 'Completed' END,
+ 'created_date',fortpeck_staff_import.recorded_date(o.source_created_on),'odometer_in',o.original_values->>'OdometerIn','odometer_out',o.original_values->>'OdometerOut','invoice_notes',o.original_values->>'Note','shop_percent',NULL,
+ 'original_stage',o.original_values->>'SubStatus','lines',coalesce((SELECT jsonb_agg(jsonb_build_object('source_id',l.source_id,'type',l.original_values->>'ItemType','item',l.original_values->>'ItemCode','description',coalesce(nullif(l.original_values->>'Description',''),l.original_values->>'DisplayItem'),'qty',l.original_values->>'Qty','rate',l.original_values->>'UnitPrice','notes',l.original_values->>'Note','total',l.original_values->>'Total') ORDER BY l.source_id::numeric) FROM fortpeck_staff_import.tracs_history_lines l WHERE l.work_order_source_id=o.source_id),'[]'::jsonb),'updated_at',NULL);
  ELSE
  SELECT * INTO r FROM fortpeck_staff_import.repair_orders x WHERE x.id::text=p_id;
  IF NOT FOUND THEN RETURN NULL; END IF;
@@ -65,7 +66,7 @@ GRANT EXECUTE ON FUNCTION public.fortpeck_staff_repair_editor_get(text,text) TO 
 
 CREATE FUNCTION public.fortpeck_staff_repair_editor_save(p_kind text,p_id text,p_expected timestamptz,p_values jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE e fortpeck_staff_import.repair_edits; rid text:=p_id; cid text; vid text; doc text; st text; dt date; odo_in numeric; odo_out numeric; pct numeric; lines jsonb; l jsonb; qty numeric; rate numeric; amount numeric; labor numeric:=0; parts numeric:=0; items numeric:=0; supplies numeric:=0; clean jsonb:='[]'::jsonb; base_id uuid; base_status text;
+DECLARE e fortpeck_staff_import.repair_edits; rid text:=p_id; cid text; vid text; doc text; st text; dt date; odo_in numeric; odo_out numeric; pct numeric; lines jsonb; l jsonb; qty numeric; rate numeric; amount numeric; labor numeric:=0; parts numeric:=0; items numeric:=0; supplies numeric:=0; clean jsonb:='[]'::jsonb; base_id uuid; base_status text; original_line jsonb; sid text; seen text[]:='{}';
 BEGIN
  IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM fortpeck_staff_import.staff_access s WHERE s.auth_user_id=auth.uid() AND s.active)
  THEN RAISE EXCEPTION 'Staff access required' USING ERRCODE='42501'; END IF;
@@ -81,13 +82,21 @@ BEGIN
  lines:=p_values->'lines';
  IF lines IS NULL OR jsonb_typeof(lines)<>'array' OR jsonb_array_length(lines)>500 THEN RAISE EXCEPTION 'Invalid charge lines' USING ERRCODE='22023'; END IF;
  FOR l IN SELECT value FROM jsonb_array_elements(lines) LOOP
- IF jsonb_typeof(l)<>'object' OR coalesce(l->>'type','') NOT IN ('Labor','Part','Item') OR length(coalesce(l->>'item',''))>500 OR length(coalesce(l->>'description',''))>10000 OR length(coalesce(l->>'notes',''))>10000
+ IF jsonb_typeof(l)<>'object' OR coalesce(l->>'type','') NOT IN ('Labor','Part','Item','Charge','Tire','Note','Job','Wheel') OR length(coalesce(l->>'item',''))>500 OR length(coalesce(l->>'description',''))>10000 OR length(coalesce(l->>'notes',''))>10000
  THEN RAISE EXCEPTION 'Invalid charge line' USING ERRCODE='22023'; END IF;
  qty:=nullif(l->>'qty','')::numeric; rate:=nullif(l->>'rate','')::numeric;
- IF qty IS NULL OR rate IS NULL OR qty<0 OR qty>1000000 OR rate<0 OR rate>1000000 THEN RAISE EXCEPTION 'Enter quantity and rate' USING ERRCODE='22023'; END IF;
+ IF qty IS NULL OR rate IS NULL OR abs(qty)>1000000 OR abs(rate)>1000000 THEN RAISE EXCEPTION 'Enter quantity and rate' USING ERRCODE='22023'; END IF;
  amount:=round(qty*rate,2);
- IF l->>'type'='Labor' THEN labor:=labor+amount; ELSIF l->>'type'='Part' THEN parts:=parts+amount; ELSE items:=items+amount; END IF;
- clean:=clean||jsonb_build_array(jsonb_build_object('type',l->>'type','item',l->>'item','description',l->>'description','notes',l->>'notes','qty',qty,'rate',rate,'total',amount));
+ sid:=nullif(l->>'source_id','');
+ IF sid IS NOT NULL THEN
+ IF p_kind<>'TRACS' OR sid=ANY(seen) THEN RAISE EXCEPTION 'Invalid original charge reference' USING ERRCODE='22023'; END IF;
+ SELECT x.original_values INTO original_line FROM fortpeck_staff_import.tracs_history_lines x WHERE x.source_id=sid AND x.work_order_source_id=rid;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Original charge does not belong to order' USING ERRCODE='22023'; END IF;
+ seen:=array_append(seen,sid);
+ IF qty=(original_line->>'Qty')::numeric AND rate=(original_line->>'UnitPrice')::numeric THEN amount:=(original_line->>'Total')::numeric; END IF;
+ END IF;
+ IF l->>'type'='Labor' THEN labor:=labor+amount; ELSIF l->>'type' IN ('Part','Tire','Wheel') THEN parts:=parts+amount; ELSE items:=items+amount; END IF;
+ clean:=clean||jsonb_build_array(jsonb_build_object('source_id',sid,'type',l->>'type','item',l->>'item','description',l->>'description','notes',l->>'notes','qty',qty,'rate',rate,'total',amount));
  END LOOP;
  supplies:=round(labor*coalesce(pct,0)/100,2);
  IF rid IS NULL THEN
