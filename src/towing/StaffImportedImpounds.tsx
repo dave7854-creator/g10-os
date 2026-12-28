@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { IMPOUND_COLUMNS, encodeImpoundCsv } from './impoundCsv.mjs';
 
 type ImportedImpound = {source_call_id:string;current_values:string[];updated_at:string};
 
-export function StaffImportedImpounds(){
- const [client]=useState(()=>createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'fortpeck-staff-impounds'}}));
- const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[signedIn,setSignedIn]=useState(false);
+export function StaffImportedImpounds({ operationsClient, onOperationsLock }: { operationsClient?: SupabaseClient; onOperationsLock?: () => void } = {}){
+ const [client]=useState(()=>operationsClient ?? createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'fortpeck-staff-impounds'}}));
+ const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[signedIn,setSignedIn]=useState(!!operationsClient);
  const [rows,setRows]=useState<ImportedImpound[]>([]),[query,setQuery]=useState(''),[edit,setEdit]=useState<ImportedImpound|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const request=useRef(0);
- useEffect(()=>()=>{request.current++;void client.auth.signOut({scope:'local'});},[client]);
+ useEffect(()=>()=>{request.current++;if(!operationsClient)void client.auth.signOut({scope:'local'});},[client,operationsClient]);
+ useEffect(()=>{ if(operationsClient){void reload();} },[operationsClient]);
  async function readRows(n:number){
   const res=await client.rpc('fortpeck_staff_active_impounds');
   if(request.current!==n)return false;
   if(res.error)throw res.error;
   setRows((res.data??[]) as ImportedImpound[]);return true;
  }
- function lock(){request.current++;setSignedIn(false);setRows([]);setEdit(null);setQuery('');setPassword('');setError('');setMessage('');setBusy(false);void client.auth.signOut({scope:'local'});}
+ function lock(){
+    if(onOperationsLock){onOperationsLock();return;}request.current++;setSignedIn(false);setRows([]);setEdit(null);setQuery('');setPassword('');setError('');setMessage('');setBusy(false);void client.auth.signOut({scope:'local'});}
  async function login(e:React.FormEvent){
   e.preventDefault();if(busy)return;const n=++request.current;setBusy(true);setError('');
   try{const auth=await client.auth.signInWithPassword({email:email.trim(),password}); if(auth.error)throw auth.error;
