@@ -15,6 +15,7 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         app: fileURLToPath(new URL('./app.html', import.meta.url)),
+        operationsCallback: fileURLToPath(new URL('./operations-callback.html', import.meta.url)),
         towing: fileURLToPath(new URL('./towing.html', import.meta.url)),
         pay: fileURLToPath(new URL('./pay.html', import.meta.url)),
         privacy: fileURLToPath(new URL('./privacy.html', import.meta.url)),
