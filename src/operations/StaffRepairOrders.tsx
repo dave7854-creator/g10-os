@@ -1,7 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {Plus} from 'lucide-react';
+import {StaffRepairWorkboard} from './StaffRepairWorkboard';
+import {StaffRepairHistory} from './StaffRepairHistory';
 type Match={customer_id:string|null;vehicle_id:string|null;customer_name:string|null;first_name:string|null;last_name:string|null;company_name:string|null;year:string|null;make:string|null;model:string|null;vin:string|null};
-type Order={id:string;work_order_number:string;customer_id:string;vehicle_id:string;customer_name:string;vehicle_label:string;description:string;notes:string|null;status:string;updated_at:string;created_at:string};
+export type Order={id:string;work_order_number:string;customer_id:string;vehicle_id:string;customer_name:string;vehicle_label:string;description:string;notes:string|null;status:string;updated_at:string;created_at:string};
 const statuses=['estimate','approved','in_progress','waiting_parts','completed','cancelled'];
 type Selection={customer_id:string;vehicle_id:string;label:string};
 export function StaffRepairOrders({client}:{client:SupabaseClient}){
@@ -20,9 +23,9 @@ export function StaffRepairOrders({client}:{client:SupabaseClient}){
  if(request.current!==n)return;setShow(false);setMessage('Saved new work-order information.');try{await readOrders(n);}catch{if(request.current===n)setError('Saved but refresh failed.');}}
  catch(e){if(request.current===n)setError((e as {code?:string}).code==='40001'?'Record changed. Refresh before editing.':'Unable to save. Verify selection and description.');}finally{if(request.current===n)setBusy(false);}}
  return <section className="space-y-4">
- <h2 className="text-xl font-bold">Repair Work Orders</h2><p className="text-slate-400 text-sm">New manual work orders. Historical NAPA TRACS invoices, automated labor guides and payments are not yet migrated.</p>
+ <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-bold">Repair Work Orders</h2><button type="button" aria-label="New work order" title="New work order" disabled={busy||show} onClick={()=>begin(null)} className="grid place-items-center w-11 h-11 rounded-xl bg-red-600 disabled:opacity-50"><Plus size={25}/></button></div>
  {error&&<p role="alert" className="text-red-300">{error}</p>}{message&&<p role="status" className="text-green-300">{message}</p>}
- <button disabled={busy||show} onClick={()=>begin(null)} className="rounded bg-red-600 p-2">New work order</button><button disabled={busy||show} onClick={reload} className="ml-3 underline">Refresh</button>
+ 
  {show&&<div className="bg-slate-800 rounded p-3 space-y-3">
  <h3 className="font-bold">{edit?'Edit '+edit.work_order_number:'Create new work order'}</h3>
  <form onSubmit={search} className="space-y-2"><label>Find customer or vehicle<input className="block bg-slate-900 rounded p-2 w-full" required minLength={2} value={query} onChange={e=>setQuery(e.target.value)}/></label><button disabled={busy} className="underline">Find</button></form>
@@ -34,7 +37,9 @@ export function StaffRepairOrders({client}:{client:SupabaseClient}){
  <label className="block">Status<select name="status" defaultValue={edit?.status??'estimate'} className="block bg-slate-900 rounded p-2">{statuses.map(s=><option key={s} value={s}>{s.replace(/_/g,' ')}</option>)}</select></label>
  <button disabled={busy||!selection} className="rounded bg-red-600 p-2">Save</button><button type="button" disabled={busy} onClick={()=>setShow(false)} className="ml-3">Cancel</button></form>
  </div>}
- {orders.map(o=><article className="rounded bg-slate-800 p-3" key={o.id}><h3 className="font-bold">{o.work_order_number} · {o.customer_name}</h3><p>{o.vehicle_label}</p><p className="whitespace-pre-wrap">{o.description}</p><p className="text-slate-400">{o.status.replace(/_/g,' ')}</p><button disabled={busy||show} className="underline" onClick={()=>begin(o)}>Edit</button></article>)}
- {!orders.length&&!busy&&<p className="text-slate-400">No new work orders.</p>}
+ {!show&&<StaffRepairWorkboard client={client} onEdit={begin} fallback={<>
+ {orders.length>0&&<div className="flex items-center justify-between"><h3 className="font-bold">Operations work orders</h3><button disabled={busy||show} onClick={reload} className="text-sm underline">Refresh</button></div>}{orders.map(o=><article className="rounded bg-slate-800 p-3" key={o.id}><h3 className="font-bold">{o.work_order_number} · {o.customer_name}</h3><p>{o.vehicle_label}</p><p className="whitespace-pre-wrap">{o.description}</p><p className="text-slate-400">{['completed','cancelled'].includes(o.status)?'Closed · ':'Active · '}{o.status.replace(/_/g,' ')}</p><button disabled={busy||show} className="underline" onClick={()=>begin(o)}>Edit</button></article>)}
+ <StaffRepairHistory client={client} browse/>
+</>}/>}
  </section>;
 }
