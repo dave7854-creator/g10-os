@@ -7,7 +7,7 @@ import {StaffRepairHistory} from './StaffRepairHistory';
 import {parseOperationsMagicLink} from './parseMagicLink';
 
 const otpEnabled=import.meta.env.VITE_OPERATIONS_EMAIL_OTP==='true';
-export function OperationsScreen({employeeId}:{employeeId:string}){
+export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;onBack:()=>void;onLock:()=>void}){
  const [client]=useState(()=>getOperationsClient());
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[authenticated,setAuthenticated]=useState(false);
  const [tab,setTab]=useState<'customers'|'impounds'|'repair'|'history'>('customers'),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -70,7 +70,7 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  finally{if(epoch.current===n){setNewPassword('');setConfirmPassword('');setBusy(false);}}
  }
  async function lock(){epoch.current++;setAuthenticated(false);setPassword('');setOtp('');setCodeEmail('');setPastedLink('');setNewPassword('');setConfirmPassword('');setShowPasswordSetup(false);setBusy(true);setError('');try{await lockOperationsSession();}finally{setRemember(false);setBusy(false);}}
- async function rememberCurrent(){if(busy)return;const n=++epoch.current;setBusy(true);setError('');try{await client.auth.stopAutoRefresh();await verifySession();if(epoch.current!==n)return;if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');setRememberDevice(true);setRemember(true);setNotice('This browser is remembered. Explicitly sign out on shared devices.');await client.auth.startAutoRefresh();}catch{if(epoch.current===n){setAuthenticated(false);await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}}finally{if(epoch.current===n)setBusy(false);}}
+ async function rememberCurrent(){if(busy)return;const n=++epoch.current;setBusy(true);setError('');try{await client.auth.stopAutoRefresh();await verifySession();if(epoch.current!==n)return;if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');setRememberDevice(true);setRemember(true);setNotice('This browser is remembered. Use Lock app for ordinary breaks and Forget this device before sharing it.');await client.auth.startAutoRefresh();}catch{if(epoch.current===n){setAuthenticated(false);await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}}finally{if(epoch.current===n)setBusy(false);}}
  useEffect(()=>{
  if(!authenticated)return;
  void client.auth.startAutoRefresh();let active=true;
@@ -88,8 +88,8 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  catch{void lockOperationsSession();if(epoch.current===n)setError('Staff sign-in failed. Verify credentials and owner-granted Operations access.');}
  finally{if(epoch.current===n){setBusy(false);setPassword('');}}}
  return <main className="max-w-5xl mx-auto p-4 pt-14 pb-nav-safe lg:pt-8 md:px-8 space-y-5">
- <header className="flex justify-between gap-4"><div><h1 className="text-2xl font-bold">Fort Peck Auto Operations</h1><p className="text-slate-400">Private staff workspace</p></div>{authenticated&&<button className="underline" onClick={()=>void lock()}>Sign out of Operations</button>}</header>
- {!authenticated?<form onSubmit={login} className="max-w-lg space-y-4 rounded-xl bg-slate-900 p-5">
+ <header className="flex justify-between gap-4"><div><h1 className="text-2xl font-bold">Fort Peck Auto Operations</h1><p className="text-slate-400">Private staff workspace</p></div><div className="flex flex-wrap items-start gap-2"><button type="button" onClick={onBack} className="rounded bg-slate-800 px-3 py-2">Home</button><button type="button" onClick={onLock} className="rounded bg-slate-800 px-3 py-2">Lock app</button>{authenticated&&<details className="text-sm"><summary className="cursor-pointer underline">Device security</summary><button type="button" className="mt-2 rounded bg-slate-800 p-2" onClick={()=>{if(window.confirm('Forget your authorized Operations sign-in on this device? You will need to verify once again before opening Operations.'))void lock();}}>Forget this device</button></details>}</div></header>
+ {!authenticated?<form onSubmit={login} className="max-w-lg space-y-4 rounded-xl bg-slate-900 p-5"><h2 className="font-bold">Authorize this device once</h2><p className="text-sm text-slate-300">On a remembered device, your usual shop PIN opens Operations without another email sign-in. A new or forgotten device needs one secure verification.</p>
  {error&&<p role="alert" className="text-red-300">{error}</p>}{notice&&<p role="status" className="text-green-300">{notice}</p>}
  <label className="block">Staff email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
@@ -98,16 +98,16 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  {!otpEnabled&&<div className="rounded bg-slate-800 p-3 space-y-2"><label className="block">Paste your unopened sign-in link<input type="password" autoComplete="off" value={pastedLink} onChange={e=>setPastedLink(e.target.value)} className="block w-full rounded bg-slate-900 p-3"/></label><button type="button" disabled={busy||!email.trim()||!pastedLink.trim()} onClick={()=>void verifyCopiedLink()} className="rounded bg-cyan-700 p-2">Verify link in this app</button><p className="text-xs text-slate-400">Copy the original link from email, do not open it. Paste only here, never into chat. Use Remember this device for one-time enrollment on a personal device.</p></div>}
  {otpEnabled&&codeEmail&&<div className="space-y-2 rounded bg-slate-800 p-3"><label className="block">Email sign-in code<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,10))} className="block w-full rounded bg-slate-900 p-3" /></label><button type="button" disabled={busy||email.trim()!==codeEmail||otp.length<6} onClick={()=>void verifyEmailCode()} className="rounded bg-cyan-700 p-2">Verify code</button><p className="text-xs text-slate-400">Enter the code from the email here. No need to open the email link or another browser.</p></div>}</form>:<>
  {!remember&&<div className="rounded-xl bg-slate-800 p-3 flex flex-wrap gap-3 items-center"><p className="text-sm text-slate-300 flex-1">Avoid repeated sign-ins on your trusted personal device.</p><button disabled={busy} onClick={()=>void rememberCurrent()} className="rounded bg-cyan-700 p-2 text-sm">Remember this device</button></div>}
- {remember&&<p className="text-xs text-slate-400">This device is remembered. Sign out of Operations on a shared device.</p>}
+ {remember&&<p className="text-xs text-slate-400">This device is remembered. Use Lock app for ordinary breaks; Forget this device only when you want to require fresh authorization.</p>}
  {notice&&<p role="status" className="text-green-300">{notice}</p>}
  {error&&<p role="alert" className="text-red-300">{error}</p>}
  <button disabled={busy} onClick={()=>{setShowPasswordSetup(v=>!v);setNewPassword('');setConfirmPassword('');}} className="underline text-sm">Set or update a password for Operations</button>
  {showPasswordSetup&&<form onSubmit={savePassword} className="rounded-xl bg-slate-800 p-4 space-y-3"><p className="text-sm text-slate-300">Choose a private password of at least 12 characters. This changes only your own authenticated Operations account, not the shop PIN.</p><label className="block">New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><button disabled={busy||newPassword.length<12||newPassword!==confirmPassword} className="rounded bg-red-600 p-2">Save password</button><button type="button" disabled={busy} onClick={()=>{setShowPasswordSetup(false);setNewPassword('');setConfirmPassword('');}} className="ml-3">Cancel</button></form>}
  <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['customers','Customers & vehicles'],['repair','Repair work orders'],['history','Repair history'],['impounds','Active impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
- {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={()=>void lock()}/>}
+ {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={onLock}/>}
  {tab==='repair'&&<StaffRepairOrders client={client}/>}
  {tab==='history'&&<StaffRepairHistory client={client}/>}
- {tab==='impounds'&&<StaffImportedImpounds operationsClient={client} onOperationsLock={()=>void lock()}/>}
+ {tab==='impounds'&&<StaffImportedImpounds operationsClient={client} onOperationsLock={onLock}/>}
  </>}
  </main>;
 }
