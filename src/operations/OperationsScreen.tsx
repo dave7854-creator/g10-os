@@ -13,6 +13,9 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  const [tab,setTab]=useState<'customers'|'impounds'|'repair'|'history'>('customers'),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [remember,setRemember]=useState(isRememberedDevice);
  const [pastedLink,setPastedLink]=useState('');
+ const [resendUntil,setResendUntil]=useState(0),[resendSeconds,setResendSeconds]=useState(0);
+ useEffect(()=>{if(!resendUntil)return;const update=()=>setResendSeconds(Math.max(0,Math.ceil((resendUntil-Date.now())/1000)));update();const timer=window.setInterval(update,1000);return()=>window.clearInterval(timer);},[resendUntil]);
+ function startResendCooldown(){setResendSeconds(60);setResendUntil(Date.now()+60000);}
  const [otp,setOtp]=useState(''),[codeEmail,setCodeEmail]=useState('');
  const [showPasswordSetup,setShowPasswordSetup]=useState(false),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  const epoch=useRef(0);
@@ -31,14 +34,14 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  return()=>{epoch.current++;subscription.unsubscribe();pauseOperationsSession();};
  },[client]);
  async function sendEmailCode(){
- if(busy||!email.trim())return;setBusy(true);setError('');setNotice('');
+ if(busy||!email.trim()||Date.now()<resendUntil)return;setBusy(true);setError('');setNotice('');
  try{const session=await client.auth.getSession();
  if(session.data.session){if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');await verifySession();setAuthenticated(true);return;}
  bindOperationsEmployee(employeeId);setRememberDevice(remember);
  const redirect=new URL('/operations-callback.html',window.location.origin).toString();
  const result=await client.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:redirect}});
- if(result.error)throw result.error;if(otpEnabled){setCodeEmail(email.trim());setOtp('');setNotice('Check your email for the sign-in code. Enter it here without leaving the app.');}else setNotice('Check your email. Copy the sign-in link without opening it and paste it in the box below to enroll this installed app.');
- }catch{setError('Unable to send sign-in code. Verify email and operations access.');}finally{setBusy(false);}}
+ if(result.error)throw result.error;startResendCooldown();if(otpEnabled){setCodeEmail(email.trim());setOtp('');setNotice('Check your email for the sign-in code. Enter it here without leaving the app.');}else setNotice('Check your email. Copy the sign-in link without opening it and paste it in the box below to enroll this installed app.');
+ }catch(err){const authError=err as {code?:string;status?:number};if(authError.code==='over_email_send_rate_limit'||authError.status===429){startResendCooldown();setError('A sign-in email was recently requested. Check your latest email, or wait 60 seconds before requesting another.');}else setError('Unable to send the sign-in email. Verify the email address and Operations access.');}finally{setBusy(false);}}
  async function verifyEmailCode(){
  if(!otpEnabled||busy||!codeEmail||email.trim()!==codeEmail||!/^\d{6,10}$/.test(otp.trim()))return;
  const n=++epoch.current;setBusy(true);setError('');let authSucceeded=false;
@@ -91,7 +94,7 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  <label className="block">Staff email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="flex items-start gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember this device (only on a trusted personal device)</label>
- <button disabled={busy} className="rounded bg-red-600 p-3">{busy?'Please wait…':'Sign in with password'}</button><button type="button" disabled={busy||!email.trim()} onClick={()=>void sendEmailCode()} className="block underline">{otpEnabled?'Email me a sign-in code':'Email me a secure sign-in link'}</button>
+ <button disabled={busy} className="rounded bg-red-600 p-3">{busy?'Please wait…':'Sign in with password'}</button><button type="button" disabled={busy||!email.trim()||resendSeconds>0} onClick={()=>void sendEmailCode()} className="block underline">{resendSeconds>0?`Request again in ${resendSeconds}s`:otpEnabled?'Email me a sign-in code':'Email me a secure sign-in link'}</button>
  {!otpEnabled&&<div className="rounded bg-slate-800 p-3 space-y-2"><label className="block">Paste your unopened sign-in link<input type="password" autoComplete="off" value={pastedLink} onChange={e=>setPastedLink(e.target.value)} className="block w-full rounded bg-slate-900 p-3"/></label><button type="button" disabled={busy||!email.trim()||!pastedLink.trim()} onClick={()=>void verifyCopiedLink()} className="rounded bg-cyan-700 p-2">Verify link in this app</button><p className="text-xs text-slate-400">Copy the original link from email, do not open it. Paste only here, never into chat. Use Remember this device for one-time enrollment on a personal device.</p></div>}
  {otpEnabled&&codeEmail&&<div className="space-y-2 rounded bg-slate-800 p-3"><label className="block">Email sign-in code<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,10))} className="block w-full rounded bg-slate-900 p-3" /></label><button type="button" disabled={busy||email.trim()!==codeEmail||otp.length<6} onClick={()=>void verifyEmailCode()} className="rounded bg-cyan-700 p-2">Verify code</button><p className="text-xs text-slate-400">Enter the code from the email here. No need to open the email link or another browser.</p></div>}</form>:<>
  {!remember&&<div className="rounded-xl bg-slate-800 p-3 flex flex-wrap gap-3 items-center"><p className="text-sm text-slate-300 flex-1">Avoid repeated sign-ins on your trusted personal device.</p><button disabled={busy} onClick={()=>void rememberCurrent()} className="rounded bg-cyan-700 p-2 text-sm">Remember this device</button></div>}
