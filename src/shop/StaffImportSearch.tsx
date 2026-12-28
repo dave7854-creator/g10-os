@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 type SearchRow = { customer_id:string|null; first_name:string|null; last_name:string|null; phone:string|null;
-  email:string|null; address:string|null; vehicle_id:string|null; vin:string|null; year:string|null;
-  make:string|null; model:string|null; trim:string|null; mileage:number|null };
+  email:string|null; address:string|null; customer_name:string|null; company_name:string|null; customer_active:boolean|null; vehicle_id:string|null; vin:string|null; year:string|null;
+  make:string|null; model:string|null; trim:string|null; mileage:number|null; vehicle_name:string|null; license_tag:string|null; license_state:string|null; engine:string|null; vehicle_active:boolean|null };
 
 export function StaffImportSearch() {
   // Separate memory-only auth session; never reuse the employee PIN session or
@@ -72,9 +72,9 @@ export function StaffImportSearch() {
       {searched&&<p className="text-sm text-slate-400">{rows.length===0?'No matches':rows.length===50?'Showing first 50 matches; refine your search.':rows.length+' matching records'}</p>}
       <div className="grid gap-2">
         {rows.map(r=><article key={JSON.stringify([r.customer_id,r.vehicle_id])} className="rounded bg-slate-800 p-3">
-          <h2 className="font-semibold">{[r.first_name,r.last_name].filter(Boolean).join(' ')||'Customer not linked'}</h2>
-          <p>{r.phone||''} {r.email||''}</p><p>{r.address||''}</p>
-          {r.vehicle_id&&<><p className="mt-2 font-semibold">{[r.year,r.make,r.model,r.trim].filter(Boolean).join(' ')}</p><p>VIN: {r.vin||'Unknown'}</p>{r.mileage!==null&&<p>Mileage: {r.mileage}</p>}</>}
+          <h2 className="font-semibold">{r.customer_name||[r.first_name,r.last_name].filter(Boolean).join(' ')||r.company_name||'Customer not linked'}</h2>
+          {r.company_name&&<p>{r.company_name}</p>}{r.customer_active===false&&<p className="text-slate-400">Inactive customer</p>}<p>{r.phone||''} {r.email||''}</p><p>{r.address||''}</p>
+          {r.vehicle_id&&<><p className="mt-2 font-semibold">{[r.year,r.make,r.model,r.trim].filter(Boolean).join(' ')}</p><p>VIN: {r.vin||'Unknown'}</p>{r.license_tag&&<p>Plate: {r.license_tag} {r.license_state||''}</p>}{r.engine&&<p>Engine: {r.engine}</p>}{r.vehicle_active===false&&<p className="text-slate-400">Inactive vehicle</p>}{r.mileage!==null&&<p>Mileage: {r.mileage}</p>}</>}
         </article>)}
       </div>
     </>}
