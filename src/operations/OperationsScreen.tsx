@@ -37,10 +37,10 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  }catch{setError('Unable to send sign-in code. Verify email and operations access.');}finally{setBusy(false);}}
  async function verifyEmailCode(){
  if(busy||!codeEmail||email.trim()!==codeEmail||!/^\d{6,10}$/.test(otp.trim()))return;
- const n=++epoch.current;setBusy(true);setError('');
- try{const result=await client.auth.verifyOtp({email:codeEmail,token:otp.trim(),type:'email'});if(result.error)throw result.error;
+ const n=++epoch.current;setBusy(true);setError('');let authSucceeded=false;
+ try{const result=await client.auth.verifyOtp({email:codeEmail,token:otp.trim(),type:'email'});if(result.error)throw result.error;authSucceeded=true;
  await verifySession();if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('customers');setNotice('');}}
- catch{if(epoch.current===n){setError('Code could not be verified. Request a new code if it expired, or check staff access.');}}
+ catch{if(epoch.current===n){if(authSucceeded)await lockOperationsSession();setError('Code could not be verified. Request a new code if it expired, or check staff access.');}}
  finally{if(epoch.current===n){setOtp('');setBusy(false);}}
  }
  async function lock(){epoch.current++;setAuthenticated(false);setPassword('');setOtp('');setCodeEmail('');setBusy(true);setError('');try{await lockOperationsSession();}finally{setRemember(false);setBusy(false);}}
@@ -69,7 +69,7 @@ export function OperationsScreen({employeeId}:{employeeId:string}){
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="flex items-start gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember this device (only on a trusted personal device)</label>
  <button disabled={busy} className="rounded bg-red-600 p-3">{busy?'Please wait…':'Sign in with password'}</button><button type="button" disabled={busy||!email.trim()} onClick={()=>void sendEmailCode()} className="block underline">Email me a sign-in code</button>
- {codeEmail&&<div className="space-y-2 rounded bg-slate-800 p-3"><label className="block">Email sign-in code<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\\D/g,'').slice(0,10))} className="block w-full rounded bg-slate-900 p-3" /></label><button type="button" disabled={busy||email.trim()!==codeEmail||otp.length<6} onClick={()=>void verifyEmailCode()} className="rounded bg-cyan-700 p-2">Verify code</button><p className="text-xs text-slate-400">Enter the code from the email here. No need to open the email link or another browser.</p></div>}</form>:<>
+ {codeEmail&&<div className="space-y-2 rounded bg-slate-800 p-3"><label className="block">Email sign-in code<input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,10))} className="block w-full rounded bg-slate-900 p-3" /></label><button type="button" disabled={busy||email.trim()!==codeEmail||otp.length<6} onClick={()=>void verifyEmailCode()} className="rounded bg-cyan-700 p-2">Verify code</button><p className="text-xs text-slate-400">Enter the code from the email here. No need to open the email link or another browser.</p></div>}</form>:<>
  {!remember&&<div className="rounded-xl bg-slate-800 p-3 flex flex-wrap gap-3 items-center"><p className="text-sm text-slate-300 flex-1">Avoid repeated sign-ins on your trusted personal device.</p><button disabled={busy} onClick={()=>void rememberCurrent()} className="rounded bg-cyan-700 p-2 text-sm">Remember this device</button></div>}
  {remember&&<p className="text-xs text-slate-400">This device is remembered. Sign out of Operations on a shared device.</p>}
  {notice&&<p role="status" className="text-green-300">{notice}</p>}
