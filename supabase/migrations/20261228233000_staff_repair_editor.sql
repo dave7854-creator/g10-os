@@ -46,7 +46,7 @@ BEGIN
  'phone',coalesce(nullif(btrim(o.original_values->>'ContactPhone'),''),nullif(btrim(o.original_values->>'PhoneNbr'),'')),
  'document_status',o.source_status,'stage',CASE WHEN lower(btrim(coalesce(o.original_values->>'WorkComplete','')))='true' AND nullif(btrim(o.original_values->>'CompletedOn'),'') IS NOT NULL THEN 'Completed' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='waiting for approval' THEN 'Waiting for Approval' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='in progress' THEN 'In Progress' WHEN lower(btrim(coalesce(o.original_values->>'SubStatus','')))='completed' THEN 'Completed' END,
  'created_date',fortpeck_staff_import.recorded_date(o.source_created_on),'odometer_in',o.original_values->>'OdometerIn','odometer_out',o.original_values->>'OdometerOut','invoice_notes',o.original_values->>'Note','shop_percent',NULL,
- 'original_stage',o.original_values->>'SubStatus','lines',coalesce((SELECT jsonb_agg(jsonb_build_object('source_id',l.source_id,'type',l.original_values->>'ItemType','item',l.original_values->>'ItemCode','description',coalesce(nullif(l.original_values->>'Description',''),l.original_values->>'DisplayItem'),'qty',l.original_values->>'Qty','rate',l.original_values->>'UnitPrice','notes',l.original_values->>'Note','total',l.original_values->>'Total') ORDER BY l.source_id::numeric) FROM fortpeck_staff_import.tracs_history_lines l WHERE l.work_order_source_id=o.source_id),'[]'::jsonb),'updated_at',NULL);
+ 'original_stage',o.original_values->>'SubStatus','lines',coalesce((SELECT jsonb_agg(jsonb_build_object('source_id',l.source_id,'type',l.original_values->>'ItemType','item',l.original_values->>'ItemCode','description',coalesce(nullif(l.original_values->>'Description',''),l.original_values->>'DisplayItem'),'qty',l.original_values->>'Qty','rate',l.original_values->>'UnitPrice','original_qty',l.original_values->>'Qty','original_rate',l.original_values->>'UnitPrice','original_total',l.original_values->>'Total','notes',l.original_values->>'Note','total',l.original_values->>'Total') ORDER BY l.source_id::numeric) FROM fortpeck_staff_import.tracs_history_lines l WHERE l.work_order_source_id=o.source_id),'[]'::jsonb),'updated_at',NULL);
  ELSE
  SELECT * INTO r FROM fortpeck_staff_import.repair_orders x WHERE x.id::text=p_id;
  IF NOT FOUND THEN RETURN NULL; END IF;
@@ -87,7 +87,7 @@ BEGIN
  qty:=nullif(l->>'qty','')::numeric; rate:=nullif(l->>'rate','')::numeric;
  IF qty IS NULL OR rate IS NULL OR abs(qty)>1000000 OR abs(rate)>1000000 THEN RAISE EXCEPTION 'Enter quantity and rate' USING ERRCODE='22023'; END IF;
  amount:=round(qty*rate,2);
- sid:=nullif(l->>'source_id','');
+ sid:=nullif(l->>'source_id','');original_line:=NULL;
  IF sid IS NOT NULL THEN
  IF p_kind<>'TRACS' OR sid=ANY(seen) THEN RAISE EXCEPTION 'Invalid original charge reference' USING ERRCODE='22023'; END IF;
  SELECT x.original_values INTO original_line FROM fortpeck_staff_import.tracs_history_lines x WHERE x.source_id=sid AND x.work_order_source_id=rid;
@@ -96,7 +96,7 @@ BEGIN
  IF qty=(original_line->>'Qty')::numeric AND rate=(original_line->>'UnitPrice')::numeric THEN amount:=(original_line->>'Total')::numeric; END IF;
  END IF;
  IF l->>'type'='Labor' THEN labor:=labor+amount; ELSIF l->>'type' IN ('Part','Tire','Wheel') THEN parts:=parts+amount; ELSE items:=items+amount; END IF;
- clean:=clean||jsonb_build_array(jsonb_build_object('source_id',sid,'type',l->>'type','item',l->>'item','description',l->>'description','notes',l->>'notes','qty',qty,'rate',rate,'total',amount));
+ clean:=clean||jsonb_build_array(jsonb_build_object('source_id',sid,'original_qty',original_line->>'Qty','original_rate',original_line->>'UnitPrice','original_total',original_line->>'Total','type',l->>'type','item',l->>'item','description',l->>'description','notes',l->>'notes','qty',qty,'rate',rate,'total',amount));
  END LOOP;
  supplies:=round(labor*coalesce(pct,0)/100,2);
  IF rid IS NULL THEN
