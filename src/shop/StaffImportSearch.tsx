@@ -103,7 +103,7 @@ export function StaffImportSearch({ operationsClient, onOperationsLock }: { oper
       <label className="block">Staff password<input type="password" required value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" className="block w-full rounded bg-slate-800 p-3"/></label>
       <button disabled={busy} className="rounded bg-red-600 px-4 py-2">{busy?'Signing in…':'Staff sign in'}</button>
     </form>:<>
-      <button type="button" className="underline text-sm" onClick={lock}>Lock staff search</button>
+      {!operationsClient&&<button type="button" className="underline text-sm" onClick={lock}>Lock staff search</button>}
       {operationsClient&&<div className="flex flex-wrap gap-2"><button disabled={busy||!!edit} onClick={()=>{setBrowse(true);setSelected(null);}} className={'rounded px-3 py-2 '+(browse?'bg-cyan-700':'bg-slate-800')}>Browse vehicles</button><button disabled={busy||!!edit} onClick={()=>{setBrowse(false);setSelected(null);}} className={'rounded px-3 py-2 '+(!browse?'bg-cyan-700':'bg-slate-800')}>Find customers</button></div>}
       <button disabled={busy} onClick={()=>{setBrowse(false);setEdit({kind:'customer',row:null,create:true});}} className="block rounded bg-cyan-700 px-4 py-2">Add customer</button>
       {edit&&<form key={`${edit.kind}:${edit.create?'new':edit.row?.customer_id??''}:${edit.row?.vehicle_id??''}`} onChange={e=>{const name=(e.target as HTMLInputElement).name;if(edit.kind==='customer'&&name)customerDirty.current.add(name);}} onSubmit={save} className="rounded bg-slate-800 p-4 space-y-3">
