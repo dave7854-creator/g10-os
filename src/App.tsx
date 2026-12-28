@@ -11,7 +11,7 @@ import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
 import { ShopScreen } from '@/screens/ShopScreen';
 import { OperationsScreen } from '@/operations/OperationsScreen';
-import { lockOperationsSession } from '@/operations/operationsClient';
+import { bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
@@ -53,6 +53,7 @@ function App() {
           .eq('active', true)
           .maybeSingle();
         if (data) {
+          bindOperationsEmployee(data.id);
           setEmployee(data as AppEmployee);
         } else {
           clearSession();
@@ -88,7 +89,7 @@ function App() {
       if (!raw) {
         setEmployee(null);
         setAutoLocked(true);
-        void lockOperationsSession();
+        pauseOperationsSession();
         setScreen('home');
         return;
       }
@@ -97,7 +98,7 @@ function App() {
         if (isSessionExpired(session)) {
           clearSession();
           setAutoLocked(true);
-          void lockOperationsSession();
+          pauseOperationsSession();
           setEmployee(null);
           setScreen('home');
         }
@@ -105,7 +106,7 @@ function App() {
         clearSession();
         setEmployee(null);
         setAutoLocked(true);
-        void lockOperationsSession();
+        pauseOperationsSession();
         setScreen('home');
       }
     }, 30000);
@@ -113,12 +114,13 @@ function App() {
   }, [employee]);
 
   const handleUnlock = (emp: AppEmployee) => {
+    bindOperationsEmployee(emp.id);
     setEmployee(emp);
     setAutoLocked(false);
   };
 
   const handleLock = useCallback(() => {
-    void lockOperationsSession();
+    pauseOperationsSession();
     clearSession();
     setEmployee(null);
     setScreen('home');
@@ -161,7 +163,7 @@ function App() {
       case 'timesheet': return <TimesheetScreen onNavigate={setScreen} />;
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
-      case 'operations': return <OperationsScreen />;
+      case 'operations': return <OperationsScreen employeeId={employee.id} />;
       case 'shop': return <ShopScreen onNavigate={setScreen} />;
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
