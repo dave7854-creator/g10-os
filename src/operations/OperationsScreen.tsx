@@ -10,7 +10,7 @@ const otpEnabled=import.meta.env.VITE_OPERATIONS_EMAIL_OTP==='true';
 export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;onBack:()=>void;onLock:()=>void}){
  const [client]=useState(()=>getOperationsClient());
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[authenticated,setAuthenticated]=useState(false);
- const [tab,setTab]=useState<'customers'|'impounds'|'repair'>('customers'),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [tab,setTab]=useState<'customers'|'impounds'|'repair'>('repair'),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [openRepair,setOpenRepair]=useState<RepairKey|null>(null);
  const [remember,setRemember]=useState(isRememberedDevice);
  const [pastedLink,setPastedLink]=useState('');
@@ -47,7 +47,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  if(!otpEnabled||busy||!codeEmail||email.trim()!==codeEmail||!/^\d{6,10}$/.test(otp.trim()))return;
  const n=++epoch.current;setBusy(true);setError('');let authSucceeded=false;
  try{const result=await client.auth.verifyOtp({email:codeEmail,token:otp.trim(),type:'email'});if(result.error)throw result.error;authSucceeded=true;
- await verifySession();if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('customers');setNotice('');}}
+ await verifySession();if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('repair');setNotice('');}}
  catch{if(epoch.current===n){if(authSucceeded)await lockOperationsSession();setError('Code could not be verified. Request a new code if it expired, or check staff access.');}}
  finally{if(epoch.current===n){setOtp('');setBusy(false);}}
  }
@@ -57,7 +57,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  try{const tokenHash=parseOperationsMagicLink(pastedLink);setPastedLink('');
  const result=await client.auth.verifyOtp({token_hash:tokenHash,type:'email'});if(result.error)throw result.error;authSucceeded=true;
  const current=await client.auth.getUser();if(current.error||current.data.user?.email?.toLowerCase()!==expectedEmail)throw Error('Staff email mismatch');
- await verifySession();if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('customers');setNotice('');}}
+ await verifySession();if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('repair');setNotice('');}}
  catch{if(epoch.current===n){if(authSucceeded)await lockOperationsSession();setError('Sign-in link could not be verified. Copy an unopened, original staff sign-in link from your email. If expired, request a fresh link.');}}
  finally{if(epoch.current===n){setPastedLink('');setBusy(false);}}
  }
@@ -85,7 +85,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  async function login(e:React.FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');const n=++epoch.current;
  try{const signed=await client.auth.signInWithPassword({email:email.trim(),password});if(signed.error)throw signed.error;
  await verifySession();
- if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('customers');}}
+ if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('repair');}}
  catch{void lockOperationsSession();if(epoch.current===n)setError('Staff sign-in failed. Verify credentials and owner-granted Operations access.');}
  finally{if(epoch.current===n){setBusy(false);setPassword('');}}}
  return <main className={(tab==='repair'?'max-w-screen-2xl w-full min-w-0':'max-w-5xl')+" mx-auto p-4 pt-14 pb-nav-safe lg:pt-8 md:px-8 space-y-5"}>
@@ -104,7 +104,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  {error&&<p role="alert" className="text-red-300">{error}</p>}
  <button disabled={busy} onClick={()=>{setShowPasswordSetup(v=>!v);setNewPassword('');setConfirmPassword('');}} className="underline text-sm">Set or update a password for Operations</button>
  {showPasswordSetup&&<form onSubmit={savePassword} className="rounded-xl bg-slate-800 p-4 space-y-3"><p className="text-sm text-slate-300">Choose a private password of at least 12 characters. This changes only your own authenticated Operations account, not the shop PIN.</p><label className="block">New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><button disabled={busy||newPassword.length<12||newPassword!==confirmPassword} className="rounded bg-red-600 p-2">Save password</button><button type="button" disabled={busy} onClick={()=>{setShowPasswordSetup(false);setNewPassword('');setConfirmPassword('');}} className="ml-3">Cancel</button></form>}
- <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['customers','Customers & vehicles'],['repair','Repair work orders'],['impounds','Active impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
+ <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['repair','Repair Work Orders'],['customers','Customers & Vehicles'],['impounds','Active Impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
  {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={onLock} onOpenRepair={key=>{setOpenRepair(key);setTab('repair');}}/>}
  {tab==='repair'&&<StaffRepairOrders client={client} initialRecord={openRepair} onRecordHandled={()=>setOpenRepair(null)}/>}
  {tab==='impounds'&&<StaffImportedImpounds operationsClient={client} onOperationsLock={onLock}/>}
