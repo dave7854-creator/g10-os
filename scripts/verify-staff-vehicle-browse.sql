@@ -13,19 +13,19 @@ DO $$ BEGIN
 END $$;
 SELECT set_config('fortpeck.test_uid',(SELECT auth_user_id::text FROM fortpeck_staff_import.staff_access WHERE active LIMIT 1),true);
 SELECT set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
-DO $ DECLARE v text; n bigint; BEGIN
+DO $$ DECLARE v text; n bigint; BEGIN
  SELECT vehicle_source_id,count(*) INTO v,n FROM fortpeck_staff_import.tracs_history_orders WHERE vehicle_source_id IS NOT NULL GROUP BY vehicle_source_id ORDER BY count(*) DESC LIMIT 1;
  PERFORM set_config('fortpeck.test_vehicle',coalesce(v,''),true);
  PERFORM set_config('fortpeck.test_history_count',coalesce(n,0)::text,true);
  PERFORM set_config('fortpeck.test_vehicle_count',(SELECT count(*)::text FROM fortpeck_staff_import.vehicles),true);
-END $;
+END $$;
 SET LOCAL ROLE authenticated;
 DO $$ BEGIN
  BEGIN PERFORM * FROM public.fortpeck_staff_vehicle_list('vehicle',0,25); RAISE EXCEPTION 'Nonstaff list succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM * FROM public.fortpeck_staff_vehicle_history('1',0,25); RAISE EXCEPTION 'Nonstaff history succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 SELECT set_config('request.jwt.claim.sub',current_setting('fortpeck.test_uid'),true);
-DO $ DECLARE n integer; total bigint; page_count bigint; prev text; current_date_label text; ids text[] := '{}'; id text; hist_count bigint:=0; hist_offset integer:=0; rec record; BEGIN
+DO $$ DECLARE n integer; total bigint; page_count bigint; prev text; current_date_label text; ids text[] := '{}'; id text; hist_count bigint:=0; hist_offset integer:=0; rec record; BEGIN
  total:=current_setting('fortpeck.test_vehicle_count')::bigint;
  FOR n IN 0..greatest(0,((total+24)/25)::integer-1) LOOP
  FOR rec IN SELECT * FROM public.fortpeck_staff_vehicle_list('last_repair',n*25,25) LOOP
