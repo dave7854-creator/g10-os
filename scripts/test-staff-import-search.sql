@@ -11,8 +11,8 @@ $$ SELECT NULLIF(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 
 INSERT INTO auth.users VALUES ('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');
 INSERT INTO fortpeck_staff_import.staff_access VALUES ('00000000-0000-0000-0000-000000000001',true);
-INSERT INTO fortpeck_staff_import.customers VALUES ('1','Synthetic','Person','5551112222','fixture@example.invalid','Test A'),('2','Synthetic','Person','5551112222',null,null);
-INSERT INTO fortpeck_staff_import.vehicles VALUES ('3','1','TESTVIN1','2025','Test Make','Test Model',null,100),('4',null,'TESTVIN2','2024','Test Make','Other',null,200);
+INSERT INTO fortpeck_staff_import.customers (source_id,first_name,last_name,phone,email,address) VALUES ('1','Synthetic','Person','5551112222','fixture@example.invalid','Test A'),('2','Synthetic','Person','5551112222',null,null);
+INSERT INTO fortpeck_staff_import.vehicles (source_id,customer_source_id,vin,year,make,model,trim,mileage) VALUES ('3','1','TESTVIN1','2025','Test Make','Test Model',null,100),('4',null,'TESTVIN2','2024','Test Make','Other',null,200);
 
 DO $$ BEGIN
  IF has_function_privilege('anon','public.fortpeck_staff_import_search(text)','EXECUTE') THEN RAISE EXCEPTION 'anon RPC grant'; END IF;
