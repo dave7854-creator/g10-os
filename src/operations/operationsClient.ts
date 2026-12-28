@@ -37,8 +37,10 @@ export function bindOperationsEmployee(employeeId:string){
  }
  storage.setItem(employeeKey,employeeId);
 }
+export function operationsEmployeeMatches(employeeId:string){return storage.getItem(employeeKey)===employeeId;}
+export function isOperationsStorageEvent(event:StorageEvent){return event.key===storageKey||event.key===employeeKey||event.key===rememberKey||event.key===null;}
 export function touchOperationsSession(){sessionStorage.setItem(activityKey,String(Date.now()));}
-export function pauseOperationsSession(){if(client)void client.auth.stopAutoRefresh();}
+export function pauseOperationsSession(){if(client)void client.auth.stopAutoRefresh().catch(()=>{});}
 export async function verifyOperationsStaff(c:SupabaseClient){
  const user=await c.auth.getUser();if(user.error||!user.data.user)throw Error('No verified staff identity');
  const check=await c.rpc('fortpeck_staff_import_search',{search_text:''});
