@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {getOperationsClient,verifyOperationsStaff,touchOperationsSession,lockOperationsSession,pauseOperationsSession,isRememberedDevice,setRememberDevice,bindOperationsEmployee,operationsEmployeeMatches,isOperationsStorageEvent} from './operationsClient';
 import {StaffImportSearch} from '../shop/StaffImportSearch';
 import {StaffImportedImpounds} from '../towing/StaffImportedImpounds';
+import type {RepairKey} from './StaffRepairEditor';
 import {StaffRepairOrders} from './StaffRepairOrders';
 import {parseOperationsMagicLink} from './parseMagicLink';
 
@@ -10,6 +11,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  const [client]=useState(()=>getOperationsClient());
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[authenticated,setAuthenticated]=useState(false);
  const [tab,setTab]=useState<'customers'|'impounds'|'repair'>('customers'),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [openRepair,setOpenRepair]=useState<RepairKey|null>(null);
  const [remember,setRemember]=useState(isRememberedDevice);
  const [pastedLink,setPastedLink]=useState('');
  const [resendUntil,setResendUntil]=useState(0),[resendSeconds,setResendSeconds]=useState(0);
@@ -103,8 +105,8 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  <button disabled={busy} onClick={()=>{setShowPasswordSetup(v=>!v);setNewPassword('');setConfirmPassword('');}} className="underline text-sm">Set or update a password for Operations</button>
  {showPasswordSetup&&<form onSubmit={savePassword} className="rounded-xl bg-slate-800 p-4 space-y-3"><p className="text-sm text-slate-300">Choose a private password of at least 12 characters. This changes only your own authenticated Operations account, not the shop PIN.</p><label className="block">New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="block w-full rounded bg-slate-900 p-2"/></label><button disabled={busy||newPassword.length<12||newPassword!==confirmPassword} className="rounded bg-red-600 p-2">Save password</button><button type="button" disabled={busy} onClick={()=>{setShowPasswordSetup(false);setNewPassword('');setConfirmPassword('');}} className="ml-3">Cancel</button></form>}
  <nav className="flex flex-wrap gap-2" aria-label="Operations">{([['customers','Customers & vehicles'],['repair','Repair work orders'],['impounds','Active impounds']] as const).map(([k,label])=><button key={k} onClick={()=>setTab(k)} className={'rounded px-3 py-2 '+(tab===k?'bg-red-700':'bg-slate-800')}>{label}</button>)}</nav>
- {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={onLock}/>}
- {tab==='repair'&&<StaffRepairOrders client={client}/>}
+ {tab==='customers'&&<StaffImportSearch operationsClient={client} onOperationsLock={onLock} onOpenRepair={key=>{setOpenRepair(key);setTab('repair');}}/>}
+ {tab==='repair'&&<StaffRepairOrders client={client} initialRecord={openRepair} onRecordHandled={()=>setOpenRepair(null)}/>}
  {tab==='impounds'&&<StaffImportedImpounds operationsClient={client} onOperationsLock={onLock}/>}
  </>}
  </main>;
