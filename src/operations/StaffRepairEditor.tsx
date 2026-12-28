@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Plus,ArrowLeft,Trash2} from 'lucide-react';
 export type RepairKey={kind:'TRACS'|'Operations';id:string|null};
@@ -16,6 +17,7 @@ const roundCents=(n:number)=>Math.sign(n)*Math.round(Math.abs(n)*100+1e-8);
 const cents=(l:Line)=>l.qty!==''&&l.rate!==''&&Number.isFinite(Number(l.qty)*Number(l.rate))?(l.source_id&&l.original_qty!==''&&l.original_rate!==''&&l.original_total!==''&&Number(l.qty)===Number(l.original_qty)&&Number(l.rate)===Number(l.original_rate)?roundCents(Number(l.original_total)):roundCents(Number(l.qty)*Number(l.rate))):null;
 const input='w-full min-w-0 rounded bg-slate-900 border border-slate-700 p-2';
 export function StaffRepairEditor({client,record,onClose,onSaved}:{client:SupabaseClient;record:RepairKey;onClose:()=>void;onSaved:()=>void}){
+ const [printed,setPrinted]=useState(false);
  const [data,setData]=useState<Editor>(initial),[vehicles,setVehicles]=useState<Vehicle[]>([]),[matches,setMatches]=useState<Match[]>([]),[query,setQuery]=useState(''),[busy,setBusy]=useState(true),[error,setError]=useState(''),[ready,setReady]=useState(false);
  const seq=useRef(0);
  const patch=(values:Partial<Editor>)=>setData(d=>({...d,...values}));
@@ -27,8 +29,9 @@ export function StaffRepairEditor({client,record,onClose,onSaved}:{client:Supaba
  function changeLine(i:number,v:Partial<Line>){setData(d=>({...d,lines:d.lines.map((l,k)=>k===i?{...l,...v}:l)}));}
  async function save(e:React.FormEvent){e.preventDefault();if(busy||!ready||data.source_unverified)return;const n=++seq.current;setBusy(true);setError('');try{const r=await client.rpc('fortpeck_staff_repair_editor_save',{p_kind:record.kind,p_id:record.id,p_expected:data.updated_at,p_values:data});if(r.error)throw r.error;if(seq.current===n)onSaved();}catch(err){if(seq.current===n)setError((err as {code?:string}).code==='40001'?'This order changed. Close and reopen before editing.':'Unable to save. Check linked customer, vehicle, status and all charge quantities/rates.');}finally{if(seq.current===n)setBusy(false);}}
  const sum=(types:string[])=>data.lines.filter(l=>types.includes(l.type)).reduce((a,l)=>a+(cents(l)??0),0);const labor=sum(['Labor']),parts=sum(['Part','Tire','Wheel']),items=sum(['Item','Charge','Note','Job']),supplies=roundCents(labor/100*(Number(data.shop_percent)||0)/100);const incomplete=data.lines.some(l=>cents(l)===null||!lineTypes.includes(l.type));const totals=(v:number)=>incomplete?'—':money(v/100);
+ useEffect(()=>{if(!printed)return;const timer=window.setTimeout(()=>{window.print();setPrinted(false);},60);return()=>window.clearTimeout(timer);},[printed]);
  return <section className="space-y-3 min-w-0">
- <div className="flex items-center justify-between"><button type="button" onClick={onClose} className="flex items-center gap-1 text-cyan-300"><ArrowLeft size={18}/> Back</button><h2 className="font-bold text-xl">{record.id?'Work order '+(data.work_order_number||''):'New work order'}</h2></div>
+ <div className="flex items-center justify-between"><button type="button" onClick={onClose} className="flex items-center gap-1 text-cyan-300"><ArrowLeft size={18}/> Back</button><h2 className="font-bold text-xl">{record.id?'Work order '+(data.work_order_number||''):'New work order'}</h2>{ready&&<button type="button" disabled={busy||incomplete} onClick={()=>setPrinted(true)} className="rounded bg-slate-700 p-2">Print {data.document_status==='Invoice'?'Invoice':'Work Order'}</button>}</div>
  {error&&<p role="alert" className="text-red-300">{error}</p>}{!ready&&<p>{busy?'Loading work order…':'Work order unavailable.'}</p>}
  {ready&&<form onSubmit={save} className="space-y-3">
  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -51,5 +54,15 @@ export function StaffRepairEditor({client,record,onClose,onSaved}:{client:Supaba
  {record.kind==='TRACS'&&<p className="text-xs text-slate-400">Recorded line amounts are preserved when quantity and rate are unchanged. Totals below are charge-line totals, not a verified historical final invoice balance.</p>}<div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4"><label>Invoice notes<textarea rows={6} value={data.invoice_notes} onChange={e=>patch({invoice_notes:e.target.value})} className={input}/></label><dl className="rounded-xl border border-slate-700 p-3 space-y-2"><div className="flex justify-between"><dt>Labor total</dt><dd>{totals(labor)}</dd></div><div className="flex justify-between"><dt>Parts total</dt><dd>{totals(parts)}</dd></div><div className="flex justify-between"><dt>Items total</dt><dd>{totals(items)}</dd></div><div className="flex gap-2 items-center"><label className="flex-1">Shop supplies (% of labor)<input type="number" min="0" max="100" step="any" value={data.shop_percent} onChange={e=>patch({shop_percent:e.target.value})} className={input}/></label><span>{totals(supplies)}</span></div><div className="flex justify-between border-t border-slate-600 pt-2 font-bold"><dt>Grand total</dt><dd>{totals(labor+parts+items+supplies)}</dd></div></dl></div>
  <div className="flex gap-3"><button disabled={busy||!data.customer_id||!data.vehicle_id||incomplete||data.source_unverified} className="rounded bg-red-600 px-4 py-2 disabled:opacity-40">Save work order</button><button type="button" disabled={busy} onClick={onClose} className="underline">Cancel</button></div>
  </form>}
+
+ {printed&&createPortal(<article className="repair-print-root" style={{display:'none'}}>
+ <style>{'@media print { @page { margin: 14mm; } body > :not(.repair-print-root) { display: none !important; } body { background: white !important; color: black !important; overflow: visible !important; } .repair-print-root { display: block !important; background: white; color: black; font: 11pt Arial,sans-serif; width:100%; } .repair-print-root table {border-collapse:collapse;width:100%;} .repair-print-root th,.repair-print-root td {padding:5px;border-bottom:1px solid #bbb;vertical-align:top;} .repair-print-root tr {break-inside:avoid;} .repair-print-root h1,.repair-print-root h2 {margin:0;} }'}</style>
+ <header style={{textAlign:'center',borderBottom:'1px solid black',paddingBottom:10}}><h1 style={{fontSize:24,fontWeight:'bold'}}>Fort Peck Auto, LLC</h1><p>301 1st Ave North, Wolf Point, MT 59201<br/>406-653-1011</p></header>
+ <h2 style={{textAlign:'center',fontSize:17,padding:'10px 0'}}>{data.document_status||'Work order'} {data.work_order_number||'Draft'} · Printed {new Date().toLocaleDateString()}</h2>
+ <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:12}}><div><strong>{data.customer_name}</strong><br/>{data.phone}</div><div>{data.vehicle_label}<br/>VIN: {data.vin||'Not recorded'}<br/>Created: {data.created_date||'Not recorded'}</div></div>
+ <table><thead><tr style={{textAlign:'left'}}><th>Qty</th><th>Item</th><th>Description</th><th>Unit Price</th><th>Extended Total</th></tr></thead><tbody>{data.lines.map((l,i)=><tr key={i}><td>{l.qty}</td><td>{l.item}</td><td>{l.description}{l.notes&&<div style={{fontSize:10}}>{l.notes}</div>}</td><td>{l.rate===''?'—':money(Number(l.rate))}</td><td>{cents(l)===null?'—':money(cents(l)!/100)}</td></tr>)}</tbody></table>
+ <div style={{display:'grid',gridTemplateColumns:'1fr 220px',gap:15,marginTop:15}}><div><strong>Invoice notes</strong><p style={{whiteSpace:'pre-wrap'}}>{data.invoice_notes}</p></div><dl>{[['Labor',labor],['Parts',parts],['Other charges',items],['Shop supplies',supplies],['Total',labor+parts+items+supplies]].map(([name,amount])=><div key={name} style={{display:'flex',justifyContent:'space-between',borderTop:name==='Total'?'1px solid black':undefined,padding:3,fontWeight:name==='Total'?'bold':undefined}}><dt>{name}</dt><dd>{totals(Number(amount))}</dd></div>)}</dl></div>
+ <p style={{fontSize:9,marginTop:16}}>{record.kind==='TRACS'?'Recorded charge-line amounts and calculated changes; not a verified historical final invoice balance.':'Calculated charge-line amounts; not a payment receipt.'}{!record.id?' Unsaved draft.':''}</p>
+ </article>,document.body)}
  </section>;
 }
