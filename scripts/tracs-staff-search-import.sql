@@ -28,12 +28,14 @@ INSERT INTO fortpeck_staff_import.customers (source_id, first_name, last_name, c
 SELECT source_id,first_name,last_name,customer_name,company_name,is_active,phone,email,address FROM staged_customers
 ON CONFLICT(source_id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,
 customer_name=excluded.customer_name,company_name=excluded.company_name,is_active=excluded.is_active,
-phone=excluded.phone,email=excluded.email,address=excluded.address;
+phone=excluded.phone,email=excluded.email,address=excluded.address,updated_at=clock_timestamp()
+WHERE fortpeck_staff_import.customers.local_edit_at IS NULL;
 INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage)
 SELECT source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
 ON CONFLICT(source_id) DO UPDATE SET customer_source_id=excluded.customer_source_id,vin=excluded.vin,year=excluded.year,
 make=excluded.make,model=excluded.model,trim=excluded.trim,vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
-license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage;
+license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage,updated_at=clock_timestamp()
+WHERE fortpeck_staff_import.vehicles.local_edit_at IS NULL;
 DO $$
 BEGIN
  IF EXISTS(SELECT 1 FROM staged_customers s LEFT JOIN fortpeck_staff_import.customers t USING(source_id) WHERE t.source_id IS NULL)
@@ -43,7 +45,9 @@ END $$;
 SELECT (SELECT count(*) FROM staged_customers) AS source_customers,
        (SELECT count(*) FROM staged_vehicles) AS source_vehicles,
        (SELECT count(*) FROM fortpeck_staff_import.customers) AS target_customers,
-       (SELECT count(*) FROM fortpeck_staff_import.vehicles) AS target_vehicles;
+       (SELECT count(*) FROM fortpeck_staff_import.vehicles) AS target_vehicles,
+       (SELECT count(*) FROM staged_customers s JOIN fortpeck_staff_import.customers t USING(source_id) WHERE t.local_edit_at IS NOT NULL) AS locally_edited_customers_preserved,
+       (SELECT count(*) FROM staged_vehicles s JOIN fortpeck_staff_import.vehicles t USING(source_id) WHERE t.local_edit_at IS NOT NULL) AS locally_edited_vehicles_preserved;
 -- Deliberately dry-run by default. Review aggregates/backup and change this
 -- final statement to COMMIT only in a separately approved local operator copy.
 ROLLBACK;
