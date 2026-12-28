@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Plus} from 'lucide-react';
+import {StaffRepairWorkboard} from './StaffRepairWorkboard';
 import {StaffRepairHistory} from './StaffRepairHistory';
 type Match={customer_id:string|null;vehicle_id:string|null;customer_name:string|null;first_name:string|null;last_name:string|null;company_name:string|null;year:string|null;make:string|null;model:string|null;vin:string|null};
-type Order={id:string;work_order_number:string;customer_id:string;vehicle_id:string;customer_name:string;vehicle_label:string;description:string;notes:string|null;status:string;updated_at:string;created_at:string};
+export type Order={id:string;work_order_number:string;customer_id:string;vehicle_id:string;customer_name:string;vehicle_label:string;description:string;notes:string|null;status:string;updated_at:string;created_at:string};
 const statuses=['estimate','approved','in_progress','waiting_parts','completed','cancelled'];
 type Selection={customer_id:string;vehicle_id:string;label:string};
 export function StaffRepairOrders({client}:{client:SupabaseClient}){
@@ -36,7 +37,9 @@ export function StaffRepairOrders({client}:{client:SupabaseClient}){
  <label className="block">Status<select name="status" defaultValue={edit?.status??'estimate'} className="block bg-slate-900 rounded p-2">{statuses.map(s=><option key={s} value={s}>{s.replace(/_/g,' ')}</option>)}</select></label>
  <button disabled={busy||!selection} className="rounded bg-red-600 p-2">Save</button><button type="button" disabled={busy} onClick={()=>setShow(false)} className="ml-3">Cancel</button></form>
  </div>}
+ {!show&&<StaffRepairWorkboard client={client} onEdit={begin} fallback={<>
  {orders.length>0&&<div className="flex items-center justify-between"><h3 className="font-bold">Operations work orders</h3><button disabled={busy||show} onClick={reload} className="text-sm underline">Refresh</button></div>}{orders.map(o=><article className="rounded bg-slate-800 p-3" key={o.id}><h3 className="font-bold">{o.work_order_number} · {o.customer_name}</h3><p>{o.vehicle_label}</p><p className="whitespace-pre-wrap">{o.description}</p><p className="text-slate-400">{['completed','cancelled'].includes(o.status)?'Closed · ':'Active · '}{o.status.replace(/_/g,' ')}</p><button disabled={busy||show} className="underline" onClick={()=>begin(o)}>Edit</button></article>)}
- {!show&&<StaffRepairHistory client={client} browse/>}
+ <StaffRepairHistory client={client} browse/>
+</>}/>}
  </section>;
 }
