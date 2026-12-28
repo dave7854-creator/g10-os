@@ -18,6 +18,21 @@ CREATE TABLE fortpeck_staff_import.repair_payments (
 ALTER TABLE fortpeck_staff_import.repair_payments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON fortpeck_staff_import.repair_payments FROM PUBLIC,anon,authenticated;
 CREATE INDEX repair_payments_order_idx ON fortpeck_staff_import.repair_payments(source_kind,record_id,paid_on DESC);
+CREATE TABLE fortpeck_staff_import.tracs_history_payments (
+ source_id text PRIMARY KEY CHECK(length(btrim(source_id))>0),
+ work_order_source_id text NOT NULL REFERENCES fortpeck_staff_import.tracs_history_orders(source_id),
+ amount numeric NOT NULL CHECK(amount<>0 AND abs(amount)<=1000000 AND amount=round(amount,2)),
+ method text NOT NULL CHECK(method IN ('Cash','Card','Check','Card refund')),
+ original_method text NOT NULL,
+ paid_on date NOT NULL,
+ CHECK((method='Cash' AND original_method='Cash Payment' AND amount>0) OR
+ (method='Card' AND original_method='Credit Card Payment' AND amount>0) OR
+ (method='Check' AND original_method='Check Payment' AND amount>0) OR
+ (method='Card refund' AND original_method='Refund Credit Card' AND amount<0))
+);
+ALTER TABLE fortpeck_staff_import.tracs_history_payments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON fortpeck_staff_import.tracs_history_payments FROM PUBLIC,anon,authenticated;
+CREATE INDEX tracs_history_payment_order_idx ON fortpeck_staff_import.tracs_history_payments(work_order_source_id,paid_on DESC);
 CREATE FUNCTION fortpeck_staff_import.assert_repair_payment_order(p_kind text,p_record text)
 RETURNS void LANGUAGE plpgsql STABLE SET search_path='' AS $$
 BEGIN
@@ -31,19 +46,23 @@ END $$;
 REVOKE ALL ON FUNCTION fortpeck_staff_import.assert_repair_payment_order(text,text) FROM PUBLIC,anon,authenticated;
 CREATE FUNCTION public.fortpeck_staff_repair_payments_get(p_kind text,p_record text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' STABLE AS $$
-DECLARE total_paid numeric; saved_total numeric; legacy_applied numeric; legacy_raw text; entries jsonb;
+DECLARE total_paid numeric; saved_total numeric; legacy_applied numeric; legacy_raw text; entries jsonb; linked_paid numeric:=0; linked_count bigint:=0; linked_entries jsonb:='[]'::jsonb; matched boolean:=false; can_balance boolean:=false;
 BEGIN
  PERFORM fortpeck_staff_import.assert_repair_payment_order(p_kind,p_record);
  SELECT coalesce(sum(p.amount) FILTER(WHERE p.voided_at IS NULL),0),
- coalesce(jsonb_agg(jsonb_build_object('id',p.id,'amount',p.amount,'method',p.method,'paid_on',p.paid_on,'reference',p.reference,'voided_at',p.voided_at,'void_reason',p.void_reason) ORDER BY p.paid_on DESC,p.created_at DESC,p.id),'[]'::jsonb)
+ coalesce(jsonb_agg(jsonb_build_object('id',p.id,'source','Manual','amount',p.amount,'method',p.method,'paid_on',p.paid_on,'reference',p.reference,'voided_at',p.voided_at,'void_reason',p.void_reason) ORDER BY p.paid_on DESC,p.created_at DESC,p.id),'[]'::jsonb)
  INTO total_paid,entries FROM fortpeck_staff_import.repair_payments p WHERE p.source_kind=p_kind AND p.record_id=p_record;
  SELECT e.grand_total INTO saved_total FROM fortpeck_staff_import.repair_edits e WHERE e.source_kind=p_kind AND e.record_id=p_record;
  IF p_kind='TRACS' THEN
  SELECT o.original_values->>'PaymentAppliedAmount' INTO legacy_raw FROM fortpeck_staff_import.tracs_history_orders o WHERE o.source_id=p_record;
  IF legacy_raw ~ '^[+-]?[0-9]{1,18}([.][0-9]{1,8})?$' THEN legacy_applied:=legacy_raw::numeric; END IF;
+ SELECT coalesce(sum(p.amount),0),count(*),coalesce(jsonb_agg(jsonb_build_object('id',p.source_id,'source','Historical','amount',p.amount,'method',p.method,'paid_on',p.paid_on) ORDER BY p.paid_on DESC,p.source_id),'[]'::jsonb)
+ INTO linked_paid,linked_count,linked_entries FROM fortpeck_staff_import.tracs_history_payments p WHERE p.work_order_source_id=p_record;
+ matched:=linked_count>0 AND legacy_applied IS NOT NULL AND linked_paid=legacy_applied;
  END IF;
- RETURN jsonb_build_object('entries',entries,'manual_paid',total_paid,'saved_total',saved_total,'manual_balance',CASE WHEN saved_total IS NOT NULL THEN saved_total-total_paid END,
- 'legacy_applied',legacy_applied,'balance_basis',CASE WHEN saved_total IS NULL THEN 'No saved calculated total' WHEN p_kind='TRACS' THEN 'Saved calculated charge lines less manual payments only; prior recorded applied amount separate' ELSE 'Saved calculated work order total less manual payments' END);
+ can_balance:=saved_total IS NOT NULL AND (p_kind='Operations' OR matched OR (linked_count=0 AND legacy_applied=0));
+ RETURN jsonb_build_object('entries',linked_entries||entries,'manual_paid',total_paid,'linked_paid',linked_paid,'linked_count',linked_count,'total_paid',total_paid+linked_paid,'saved_total',saved_total,'balance',CASE WHEN can_balance THEN saved_total-total_paid-linked_paid END,
+ 'legacy_applied',legacy_applied,'legacy_matched',matched,'balance_basis',CASE WHEN saved_total IS NULL THEN 'No saved calculated total' WHEN p_kind='TRACS' AND NOT can_balance THEN 'Prior applied amount requires reconciliation' WHEN p_kind='TRACS' THEN 'Saved calculated charge lines less linked and manual payments; historical final balance not verified' ELSE 'Saved calculated work order total less manual payments' END);
 END $$;
 REVOKE ALL ON FUNCTION public.fortpeck_staff_repair_payments_get(text,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.fortpeck_staff_repair_payments_get(text,text) TO authenticated;
