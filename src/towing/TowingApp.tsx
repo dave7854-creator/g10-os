@@ -18,6 +18,7 @@ import {
   type ConfirmDeleteState,
 } from '@/components/ArchiveManager';
 import { PrintTowingNotice, NoticeTemplateManager, NoticeSnapshotViewer } from './PrintTowingNotice';
+import { StaffImportedImpounds } from './StaffImportedImpounds';
 import {
   canAccess, canDelete, canManageUsers, canAccessSecuritySettings, canSeeFinancials,
   canReleaseVehicles, canEditImpounds, hashPin, isSessionExpired,
@@ -333,13 +334,15 @@ function ImpoundListPage({ user, status, onSelectImpound }: { user: TowingUser; 
     return !q || `${v.year} ${v.make} ${v.model}`.toLowerCase().includes(q) || (v.vin ?? '').toLowerCase().includes(q) || (v.plate ?? '').toLowerCase().includes(q);
   });
 
-  if (loading) return <LoadingSpinner />;
+  if (loading && status !== 'active_impound') return <LoadingSpinner />;
 
   return (
     <div className="space-y-4">
+      {status === 'active_impound' && <StaffImportedImpounds />}
+      {loading && <LoadingSpinner />}
       <SearchBar value={query} onChange={setQuery} placeholder="Search make, model, VIN, plate..." />
       {filtered.length === 0 ? (
-        <EmptyState text="No vehicles found" />
+        <EmptyState text={loading ? 'Loading existing module records…' : 'No existing module vehicles found'} />
       ) : (
         <div className="space-y-1.5">
           {filtered.map((v) => (
