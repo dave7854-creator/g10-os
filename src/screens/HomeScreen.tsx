@@ -147,10 +147,9 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
         <GlobalSearchBar employee={employee} onNavigate={onNavigate} />
       )}
 
-      <a
-        href="https://fort-peck-auto-operations.pages.dev/operations"
-        target="_blank"
-        rel="noopener noreferrer"
+      <button
+        type="button"
+        onClick={() => onNavigate('operations')}
         className="group w-full bg-gradient-to-br from-red-600 to-red-800 rounded-3xl p-5 shadow-xl shadow-black/20 flex items-center gap-4 text-left"
       >
         <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center flex-shrink-0">
@@ -159,10 +158,10 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
         <div className="flex-1 min-w-0">
           <p className="text-white font-bold text-lg">Operations</p>
           <p className="text-white/80 text-sm mt-0.5">Customers, vehicles, repair work orders &amp; impounds</p>
-          <p className="text-white/70 text-xs mt-1">Opens in a new tab with a separate staff sign-in.</p>
+          <p className="text-white/70 text-xs mt-1">Private operations access within this app.</p>
         </div>
         <ChevronRight size={22} className="text-white/70 flex-shrink-0" />
-      </a>
+      </button>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         {modules.map((mod) => {
