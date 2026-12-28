@@ -16,6 +16,7 @@ import { MessageButton } from '@/messaging/MessageButton';
 import { ModuleMessageLink } from '@/messaging/ModuleMessageLink';
 import { PaymentSettings as SharedPaymentSettings } from '@/payments/PaymentSettings';
 import { RepairInfoScreen } from '@/shop/RepairInfoScreen';
+import { StaffImportSearch } from '@/shop/StaffImportSearch';
 import type { Screen } from '@/types';
 
 // ===== TYPES =====
@@ -210,13 +211,14 @@ interface PartSuggestionResponse {
   assumptions: string[];
 }
 
-type ShopView = 'dashboard' | 'work-orders' | 'new-wo' | 'wo-detail' | 'customers' | 'shop-settings' | 'payment-settings' | 'repair-info';
+type ShopView = 'dashboard' | 'work-orders' | 'new-wo' | 'wo-detail' | 'customers' | 'shop-settings' | 'payment-settings' | 'repair-info' | 'imported-customers';
 
 const SHOP_TABS: NavTab[] = [
   { id: 'dashboard', label: 'Home', icon: Wrench },
   { id: 'work-orders', label: 'Work Orders', icon: ClipboardList },
   { id: 'new-wo', label: 'New WO', icon: Plus },
   { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'imported-customers', label: 'Imported Lookup', icon: Search },
   { id: 'shop-settings', label: 'Settings', icon: Settings },
 ];
 
@@ -350,6 +352,8 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
                 onChanged={() => loadData()}
               />
             )}
+
+            {view === 'imported-customers' && <StaffImportSearch />}
 
             {view === 'shop-settings' && (
               <ShopSettingsView
