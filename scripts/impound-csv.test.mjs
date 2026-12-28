@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseImpoundCsv as parse,encodeImpoundCsv as enc} from '../src/towing/impoundCsv.mjs';
+const row=["001","0001","9","Synthetic, \"Owner\"","Test Vehicle","","","09/08/2026","3","$1,200.50","$45.00","Lot","", "line 1\r\nline 2"];
+const other=[...row];other[0]="002";other[13]="=1+1";
+test('exact round trip incl blank and multiline',()=>assert.deepEqual(parse(enc([row,other])),[row,other]));
+test('BOM and CRLF',()=>assert.deepEqual(parse('\uFEFF'+enc([row])),[row]));
+test('duplicate ID',()=>assert.throws(()=>parse(enc([row,row]))));
+test('wrong header',()=>assert.throws(()=>parse(enc([row]).replace('Call #','Call Id'))));
+test('missing call',()=>assert.throws(()=>parse(enc([[...row].map((v,i)=>i===0?'':v)]))));
+test('spreadsheet safe',()=>assert.equal(parse(enc([other],true))[0][13],"'=1+1"));
+test('malformed quote',()=>assert.throws(()=>parse(enc([row]).replace('"001"','"001'))));
