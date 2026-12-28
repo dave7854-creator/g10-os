@@ -9,7 +9,7 @@ BEGIN;
 CREATE TEMP TABLE staged_customers (LIKE fortpeck_staff_import.customers INCLUDING DEFAULTS);
 CREATE TEMP TABLE staged_vehicles (LIKE fortpeck_staff_import.vehicles INCLUDING DEFAULTS);
 \copy staged_customers (source_id, first_name, last_name, customer_name, company_name, is_active, phone, email, address) FROM 'customers.csv' WITH (FORMAT csv, HEADER MATCH)
-\copy staged_vehicles (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage) FROM 'vehicles.csv' WITH (FORMAT csv, HEADER MATCH)
+\copy staged_vehicles (source_id, customer_source_id, vin, year, make, model, "trim", vehicle_name, license_tag, license_state, engine, is_active, mileage) FROM 'vehicles.csv' WITH (FORMAT csv, HEADER MATCH)
 DO $$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM staged_customers) OR NOT EXISTS(SELECT 1 FROM staged_vehicles)
@@ -30,10 +30,10 @@ ON CONFLICT(source_id) DO UPDATE SET first_name=excluded.first_name,last_name=ex
 customer_name=excluded.customer_name,company_name=excluded.company_name,is_active=excluded.is_active,
 phone=excluded.phone,email=excluded.email,address=excluded.address,updated_at=clock_timestamp()
 WHERE target.local_edit_at IS NULL;
-INSERT INTO fortpeck_staff_import.vehicles AS target (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage)
-SELECT source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
+INSERT INTO fortpeck_staff_import.vehicles AS target (source_id, customer_source_id, vin, year, make, model, "trim", vehicle_name, license_tag, license_state, engine, is_active, mileage)
+SELECT source_id,customer_source_id,vin,year,make,model,"trim",vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
 ON CONFLICT(source_id) DO UPDATE SET customer_source_id=excluded.customer_source_id,vin=excluded.vin,year=excluded.year,
-make=excluded.make,model=excluded.model,trim=excluded.trim,vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
+make=excluded.make,model=excluded.model,"trim"=excluded."trim",vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
 license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage,updated_at=clock_timestamp()
 WHERE target.local_edit_at IS NULL;
 DO $$
@@ -67,10 +67,10 @@ ON CONFLICT(source_id) DO UPDATE SET first_name=excluded.first_name,last_name=ex
 customer_name=excluded.customer_name,company_name=excluded.company_name,is_active=excluded.is_active,
 phone=excluded.phone,email=excluded.email,address=excluded.address,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.customers.local_edit_at IS NULL;
-INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage)
-SELECT source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
+INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, "trim", vehicle_name, license_tag, license_state, engine, is_active, mileage)
+SELECT source_id,customer_source_id,vin,year,make,model,"trim",vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
 ON CONFLICT(source_id) DO UPDATE SET customer_source_id=excluded.customer_source_id,vin=excluded.vin,year=excluded.year,
-make=excluded.make,model=excluded.model,trim=excluded.trim,vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
+make=excluded.make,model=excluded.model,"trim"=excluded."trim",vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
 license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.vehicles.local_edit_at IS NULL;
 DO $$
@@ -103,10 +103,10 @@ ON CONFLICT(source_id) DO UPDATE SET first_name=excluded.first_name,last_name=ex
 customer_name=excluded.customer_name,company_name=excluded.company_name,is_active=excluded.is_active,
 phone=excluded.phone,email=excluded.email,address=excluded.address,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.customers.local_edit_at IS NULL;
-INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage)
-SELECT source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
+INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, "trim", vehicle_name, license_tag, license_state, engine, is_active, mileage)
+SELECT source_id,customer_source_id,vin,year,make,model,"trim",vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
 ON CONFLICT(source_id) DO UPDATE SET customer_source_id=excluded.customer_source_id,vin=excluded.vin,year=excluded.year,
-make=excluded.make,model=excluded.model,trim=excluded.trim,vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
+make=excluded.make,model=excluded.model,"trim"=excluded."trim",vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
 license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.vehicles.local_edit_at IS NULL;
 DO $$
@@ -140,10 +140,10 @@ ON CONFLICT(source_id) DO UPDATE SET first_name=excluded.first_name,last_name=ex
 customer_name=excluded.customer_name,company_name=excluded.company_name,is_active=excluded.is_active,
 phone=excluded.phone,email=excluded.email,address=excluded.address,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.customers.local_edit_at IS NULL;
-INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, trim, vehicle_name, license_tag, license_state, engine, is_active, mileage)
-SELECT source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
+INSERT INTO fortpeck_staff_import.vehicles (source_id, customer_source_id, vin, year, make, model, "trim", vehicle_name, license_tag, license_state, engine, is_active, mileage)
+SELECT source_id,customer_source_id,vin,year,make,model,"trim",vehicle_name,license_tag,license_state,engine,is_active,mileage FROM staged_vehicles
 ON CONFLICT(source_id) DO UPDATE SET customer_source_id=excluded.customer_source_id,vin=excluded.vin,year=excluded.year,
-make=excluded.make,model=excluded.model,trim=excluded.trim,vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
+make=excluded.make,model=excluded.model,"trim"=excluded."trim",vehicle_name=excluded.vehicle_name,license_tag=excluded.license_tag,
 license_state=excluded.license_state,engine=excluded.engine,is_active=excluded.is_active,mileage=excluded.mileage,updated_at=clock_timestamp()
 WHERE fortpeck_staff_import.vehicles.local_edit_at IS NULL;
 DO $$
