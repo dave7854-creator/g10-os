@@ -45,11 +45,11 @@ IF p_customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM fortpeck_staff_import.
 THEN RAISE EXCEPTION 'Customer not found' USING ERRCODE='22023'; END IF;
 IF p_id IS NULL THEN
 new_id:='local:'||gen_random_uuid()::text;
-INSERT INTO fortpeck_staff_import.vehicles(source_id,customer_source_id,vin,year,make,model,trim,vehicle_name,license_tag,license_state,engine,mileage,is_active,local_edit_at,updated_at)
+INSERT INTO fortpeck_staff_import.vehicles(source_id,customer_source_id,vin,year,make,model,"trim",vehicle_name,license_tag,license_state,engine,mileage,is_active,local_edit_at,updated_at)
 VALUES(new_id,p_customer_id,p_vin,p_year,p_make,p_model,p_trim,p_name,p_plate,p_state,p_engine,p_mileage,p_active,clock_timestamp(),clock_timestamp());
 RETURN new_id;
 END IF;
-UPDATE fortpeck_staff_import.vehicles SET customer_source_id=p_customer_id,vin=p_vin,year=p_year,make=p_make,model=p_model,trim=p_trim,
+UPDATE fortpeck_staff_import.vehicles SET customer_source_id=p_customer_id,vin=p_vin,year=p_year,make=p_make,model=p_model,"trim"=p_trim,
 vehicle_name=p_name,license_tag=p_plate,license_state=p_state,engine=p_engine,mileage=p_mileage,is_active=p_active,
 local_edit_at=clock_timestamp(),updated_at=clock_timestamp()
 WHERE source_id=p_id AND updated_at=p_expected;
