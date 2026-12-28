@@ -62,7 +62,7 @@ export function StaffImportedImpounds({ operationsClient, onOperationsLock }: { 
    <label className="block">Staff password<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" className="block w-full rounded bg-slate-800 p-2"/></label>
    <button disabled={busy} className="rounded bg-red-600 px-3 py-2">Staff sign in</button>
   </form>:<>
-   <div className="flex flex-wrap gap-3 text-sm"><button onClick={lock}>Lock</button><button disabled={busy||!!edit} onClick={reload}>Refresh</button><button disabled={busy||!!edit} onClick={()=>void download(true)}>Export spreadsheet-safe CSV</button><button disabled={busy||!!edit} onClick={()=>void download(false)}>Export exact CSV</button></div>
+   <div className="flex flex-wrap gap-3 text-sm">{!operationsClient&&<button onClick={lock}>Lock</button>}<button disabled={busy||!!edit} onClick={reload}>Refresh</button><button disabled={busy||!!edit} onClick={()=>void download(true)}>Export spreadsheet-safe CSV</button><button disabled={busy||!!edit} onClick={()=>void download(false)}>Export exact CSV</button></div>
    <p className="text-xs text-slate-400">Exact CSV preserves text verbatim. Spreadsheet-safe export prefixes formula-like values; neither changes stored records. Exports include all current imported rows.</p>
    <input aria-label="Search imported impounds" placeholder="Search call, VIN, plate, account, vehicle…" value={query} onChange={e=>setQuery(e.target.value)} className="block w-full rounded bg-slate-800 p-2"/>
    {edit&&<form onSubmit={save} className="space-y-2 rounded bg-slate-800 p-3" key={edit.source_call_id}>
