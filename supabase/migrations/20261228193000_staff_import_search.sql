@@ -15,7 +15,9 @@ CREATE TABLE fortpeck_staff_import.customers (
   is_active boolean,
   phone text,
   email text,
-  address text
+  address text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  local_edit_at timestamptz
 );
 CREATE TABLE fortpeck_staff_import.vehicles (
   source_id text PRIMARY KEY CHECK (length(source_id) > 0),
@@ -30,7 +32,9 @@ CREATE TABLE fortpeck_staff_import.vehicles (
   license_state text,
   engine text,
   is_active boolean,
-  mileage numeric
+  mileage numeric,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  local_edit_at timestamptz
 );
 ALTER TABLE fortpeck_staff_import.staff_access ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fortpeck_staff_import.customers ENABLE ROW LEVEL SECURITY;
@@ -44,7 +48,7 @@ CREATE FUNCTION public.fortpeck_staff_import_search(search_text text)
 RETURNS TABLE(customer_id text, first_name text, last_name text, phone text, email text,
   address text, customer_name text, company_name text, customer_active boolean,
   vehicle_id text, vin text, year text, make text, model text, trim text, mileage numeric,
-  vehicle_name text, license_tag text, license_state text, engine text, vehicle_active boolean)
+  vehicle_name text, license_tag text, license_state text, engine text, vehicle_active boolean, customer_updated_at timestamptz, vehicle_updated_at timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' STABLE
 AS $$
 DECLARE needle text := lower(trim(coalesce(search_text,'')));
@@ -58,7 +62,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT c.source_id,c.first_name,c.last_name,c.phone,c.email,c.address,c.customer_name,c.company_name,c.is_active,
-         v.source_id,v.vin,v.year,v.make,v.model,v.trim,v.mileage,v.vehicle_name,v.license_tag,v.license_state,v.engine,v.is_active
+         v.source_id,v.vin,v.year,v.make,v.model,v.trim,v.mileage,v.vehicle_name,v.license_tag,v.license_state,v.engine,v.is_active,c.updated_at,v.updated_at
   FROM fortpeck_staff_import.customers c
   FULL JOIN fortpeck_staff_import.vehicles v ON c.source_id=v.customer_source_id
   WHERE position(needle IN lower(concat_ws(' ', c.first_name,c.last_name,c.customer_name,c.company_name,c.phone,c.email,c.address,v.vin,v.year,v.make,v.model,v.trim,v.vehicle_name,v.license_tag,v.license_state,v.engine))) > 0
