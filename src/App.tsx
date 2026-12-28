@@ -10,6 +10,8 @@ import { TimesheetScreen } from '@/screens/TimesheetScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
 import { ShopScreen } from '@/screens/ShopScreen';
+import { OperationsScreen } from '@/operations/OperationsScreen';
+import { lockOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
@@ -21,7 +23,7 @@ import {
 import { supabase } from '@/supabaseClient';
 
 function App() {
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.search).get('screen') === 'operations' ? 'operations' : 'home');
   const [employee, setEmployee] = useState<AppEmployee | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [autoLocked, setAutoLocked] = useState(false);
@@ -29,6 +31,14 @@ function App() {
   const [inquiryVersion, setInquiryVersion] = useState(0);
   const bumpInquiries = () => setInquiryVersion((v) => v + 1);
   const sessionRef = useRef<AppSession | null>(null);
+
+  // Store only the Operations route, not credentials, for same-app reloads.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (screen === 'operations') url.searchParams.set('screen', 'operations');
+    else if (url.searchParams.get('screen') === 'operations') url.searchParams.delete('screen');
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url.href);
+  }, [screen]);
 
   // Restore session on mount
   useEffect(() => {
@@ -78,6 +88,7 @@ function App() {
       if (!raw) {
         setEmployee(null);
         setAutoLocked(true);
+        void lockOperationsSession();
         setScreen('home');
         return;
       }
@@ -86,6 +97,7 @@ function App() {
         if (isSessionExpired(session)) {
           clearSession();
           setAutoLocked(true);
+          void lockOperationsSession();
           setEmployee(null);
           setScreen('home');
         }
@@ -93,6 +105,7 @@ function App() {
         clearSession();
         setEmployee(null);
         setAutoLocked(true);
+        void lockOperationsSession();
         setScreen('home');
       }
     }, 30000);
@@ -105,6 +118,7 @@ function App() {
   };
 
   const handleLock = useCallback(() => {
+    void lockOperationsSession();
     clearSession();
     setEmployee(null);
     setScreen('home');
@@ -147,6 +161,7 @@ function App() {
       case 'timesheet': return <TimesheetScreen onNavigate={setScreen} />;
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
+      case 'operations': return <OperationsScreen />;
       case 'shop': return <ShopScreen onNavigate={setScreen} />;
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
