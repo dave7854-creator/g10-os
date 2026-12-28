@@ -1,7 +1,7 @@
 BEGIN;
 -- Preserve source strings; normalize only for comparison. Invalid dates sort last.
 CREATE FUNCTION fortpeck_staff_import.recorded_date(p_source text)
-RETURNS date LANGUAGE plpgsql IMMUTABLE STRICT SET search_path='' AS $
+RETURNS date LANGUAGE plpgsql IMMUTABLE STRICT SET search_path='' AS $$
 DECLARE m text[];
 BEGIN
  m:=pg_catalog.regexp_match(p_source,'^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})([ T]|$)');
@@ -10,7 +10,7 @@ BEGIN
  IF m IS NOT NULL THEN RETURN pg_catalog.make_date(m[1]::integer,m[2]::integer,m[3]::integer); END IF;
  RETURN NULL;
 EXCEPTION WHEN datetime_field_overflow THEN RETURN NULL;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION fortpeck_staff_import.recorded_date(text) FROM PUBLIC,anon,authenticated;
 -- Dedicated staff-only paginated browsing; preserve zero-result blank authorization probe.
 CREATE FUNCTION public.fortpeck_staff_vehicle_list(p_sort text DEFAULT 'vehicle',p_offset integer DEFAULT 0,p_limit integer DEFAULT 25)
