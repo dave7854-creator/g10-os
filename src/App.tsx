@@ -167,15 +167,15 @@ function App() {
       case 'timesheet': return <TimesheetScreen onNavigate={setScreen} />;
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
-      case 'operations': return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
       case 'work-orders':
-      case 'shop': return <ShopScreen key={screen} initialView={screen === 'work-orders' ? 'work-orders' : 'dashboard'} onNavigate={setScreen} />;
+      case 'operations': return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
+      case 'shop': return <ShopScreen onNavigate={setScreen} />;
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
     }
   };
 
-  const isModule = screen === 'towing' || screen === 'shop' || screen === 'work-orders' || screen === 'parts';
+  const isModule = screen === 'towing' || screen === 'shop' || screen === 'parts';
 
   return (
     <div className="min-h-screen bg-slate-950">
