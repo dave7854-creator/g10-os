@@ -19,17 +19,19 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  function startResendCooldown(){setResendSeconds(60);setResendUntil(Date.now()+60000);}
  const [otp,setOtp]=useState(''),[codeEmail,setCodeEmail]=useState('');
  const [showPasswordSetup,setShowPasswordSetup]=useState(false),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
+ const [restoring,setRestoring]=useState(true);
  const epoch=useRef(0);
  async function verifySession(){await verifyOperationsStaff(client);touchOperationsSession();}
  useEffect(()=>{
  const n=++epoch.current;
  const restore=async()=>{try{
   const session=await client.auth.getSession();if(epoch.current!==n)return;
+  if(session.error)throw session.error;
   if(!session.data.session)return;
   if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');
-  await verifySession();if(epoch.current===n){setAuthenticated(true);setRemember(isRememberedDevice());}
- }catch{if(epoch.current===n){await lockOperationsSession();setError('Staff sign-in needs to be renewed.');}}
- finally{if(epoch.current===n)setBusy(false);}};
+  await verifySession();if(epoch.current===n&&operationsEmployeeMatches(employeeId)){setAuthenticated(true);setRemember(isRememberedDevice());}
+ }catch{if(epoch.current===n){setError('Unable to verify staff access. Retry or sign in again.');}}
+ finally{if(epoch.current===n){setBusy(false);setRestoring(false);}}};
  void restore();
  const {data:{subscription}}=client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){setAuthenticated(false);setPassword('');}});
  return()=>{epoch.current++;subscription.unsubscribe();pauseOperationsSession();};
@@ -75,7 +77,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  useEffect(()=>{
  if(!authenticated)return;
  void client.auth.startAutoRefresh();let active=true;
- const recheck=async()=>{if(!operationsEmployeeMatches(employeeId)){if(active){setAuthenticated(false);pauseOperationsSession();setError('The device staff account changed. Open Operations again.');}return;}try{await verifyOperationsStaff(client);}catch{if(active){setAuthenticated(false);await lockOperationsSession();setError('Staff access could not be verified. Sign in again.');}}};
+ const recheck=async()=>{if(!operationsEmployeeMatches(employeeId)){if(active){setAuthenticated(false);pauseOperationsSession();setError('The device staff account changed. Open Operations again.');}return;}try{await verifyOperationsStaff(client);}catch{if(active){setAuthenticated(false);pauseOperationsSession();setError('Unable to verify staff access. Retry or sign in again.');}}};
  const timer=window.setInterval(()=>void recheck(),60000);const resumed=()=>{if(document.visibilityState==='visible')void recheck();};
  document.addEventListener('visibilitychange',resumed);
  const changed=(e:StorageEvent)=>{if(isOperationsStorageEvent(e)&&!operationsEmployeeMatches(employeeId)){setAuthenticated(false);pauseOperationsSession();}};
@@ -88,10 +90,11 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  if(epoch.current===n){bindOperationsEmployee(employeeId);setRememberDevice(remember);setAuthenticated(true);setTab('repair');}}
  catch{void lockOperationsSession();if(epoch.current===n)setError('Staff sign-in failed. Verify credentials and owner-granted Operations access.');}
  finally{if(epoch.current===n){setBusy(false);setPassword('');}}}
+ if(restoring)return <p role="status" className="p-8">Opening Operations…</p>;
  return <main className={(tab==='repair'?'max-w-screen-2xl w-full min-w-0':'max-w-5xl')+" mx-auto p-4 pt-14 pb-nav-safe lg:pt-8 md:px-8 space-y-5"}>
  <header className="flex justify-between gap-4"><div><h1 className="text-2xl font-bold">Fort Peck Auto Operations</h1><p className="text-slate-400">Private staff workspace</p></div><div className="flex flex-wrap items-start gap-2"><button type="button" onClick={onBack} className="rounded bg-slate-800 px-3 py-2">Home</button><button type="button" onClick={onLock} className="rounded bg-slate-800 px-3 py-2">Lock app</button>{authenticated&&<details className="text-sm"><summary className="cursor-pointer underline">Device security</summary><button type="button" className="mt-2 rounded bg-slate-800 p-2" onClick={()=>{if(window.confirm('Forget your authorized Operations sign-in on this device? You will need to verify once again before opening Operations.'))void lock();}}>Forget this device</button></details>}</div></header>
  {!authenticated?<form onSubmit={login} className="max-w-lg space-y-4 rounded-xl bg-slate-900 p-5"><h2 className="font-bold">Authorize this device once</h2><p className="text-sm text-slate-300">On a remembered device, your usual shop PIN opens Operations without another email sign-in. A new or forgotten device needs one secure verification.</p>
- {error&&<p role="alert" className="text-red-300">{error}</p>}{notice&&<p role="status" className="text-green-300">{notice}</p>}
+ {error&&<p role="alert" className="text-red-300">{error} <button type="button" disabled={busy} className="underline" onClick={()=>window.location.reload()}>Retry</button></p>}{notice&&<p role="status" className="text-green-300">{notice}</p>}
  <label className="block">Staff email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="flex items-start gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember this device (only on a trusted personal device)</label>
