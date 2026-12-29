@@ -6,6 +6,7 @@ CREATE TABLE fortpeck_staff_import.square_repair_links (
  revision timestamptz NOT NULL, location_id text NOT NULL,
  status text NOT NULL CHECK(status IN ('reserved','open','paid','canceled','review')),
  provider_link_id text UNIQUE, provider_order_id text UNIQUE, provider_payment_id text UNIQUE,
+ provider_created_at timestamptz, provider_location_timezone text,
  hosted_url text, created_by uuid NOT NULL REFERENCES auth.users(id), created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE fortpeck_staff_import.square_repair_links ENABLE ROW LEVEL SECURITY;
@@ -104,7 +105,7 @@ REVOKE ALL ON FUNCTION public.fortpeck_square_attach_service(uuid,uuid,text,text
 GRANT EXECUTE ON FUNCTION public.fortpeck_square_attach_service(uuid,uuid,text,text,text) TO service_role;
 
 -- Called only by Edge Function after independent provider API retrieval. No browser may confirm a payment.
-CREATE FUNCTION public.fortpeck_square_resolve_service(p_actor uuid,p_id uuid,p_status text,p_provider_payment text DEFAULT NULL,p_amount bigint DEFAULT NULL,p_method text DEFAULT NULL,p_paid_on date DEFAULT NULL)
+CREATE FUNCTION public.fortpeck_square_resolve_service(p_actor uuid,p_id uuid,p_status text,p_provider_payment text DEFAULT NULL,p_amount bigint DEFAULT NULL,p_method text DEFAULT NULL,p_provider_created_at timestamptz DEFAULT NULL,p_location_timezone text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE l fortpeck_staff_import.square_repair_links;
 BEGIN
@@ -115,11 +116,12 @@ BEGIN
  SELECT * INTO l FROM fortpeck_staff_import.square_repair_links x WHERE x.id=p_id FOR UPDATE;
  IF p_status='paid' THEN
  IF l.status='paid' AND l.provider_payment_id=p_provider_payment THEN RETURN to_jsonb(l); END IF;
- IF l.status<>'open' OR l.provider_order_id IS NULL OR p_provider_payment IS NULL OR p_amount IS DISTINCT FROM l.amount_cents OR p_method IS NULL OR p_method NOT IN ('Card','Other') OR p_paid_on IS NULL
+ IF l.status<>'open' OR l.provider_order_id IS NULL OR p_provider_payment IS NULL OR p_amount IS DISTINCT FROM l.amount_cents OR p_method IS NULL OR p_method NOT IN ('Card','Other') OR p_provider_created_at IS NULL OR NOT isfinite(p_provider_created_at) OR p_location_timezone IS NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name=p_location_timezone)
  THEN RAISE EXCEPTION 'Provider payment requires review' USING ERRCODE='22023'; END IF;
- UPDATE fortpeck_staff_import.square_repair_links x SET status='paid',provider_payment_id=p_provider_payment WHERE x.id=p_id RETURNING * INTO l;
+ UPDATE fortpeck_staff_import.square_repair_links x SET status='paid',provider_payment_id=p_provider_payment,provider_created_at=p_provider_created_at,provider_location_timezone=p_location_timezone WHERE x.id=p_id RETURNING * INTO l;
  INSERT INTO fortpeck_staff_import.repair_payments(id,source_kind,record_id,amount,method,paid_on,reference,created_by)
- VALUES(l.id,'Operations',l.record_id,l.amount_cents::numeric/100,p_method,p_paid_on,'Verified Square hosted checkout',p_actor);
+ VALUES(l.id,'Operations',l.record_id,l.amount_cents::numeric/100,p_method,(p_provider_created_at AT TIME ZONE p_location_timezone)::date,'Verified Square hosted checkout',p_actor);
  ELSIF p_status='canceled' AND l.status IN ('open','canceled') AND l.provider_order_id IS NOT NULL THEN
  UPDATE fortpeck_staff_import.square_repair_links x SET status='canceled' WHERE x.id=p_id RETURNING * INTO l;
  ELSIF p_status='review' AND l.status IN ('open','paid','review') THEN
@@ -127,7 +129,7 @@ BEGIN
  ELSE RAISE EXCEPTION 'Unconfirmed provider state' USING ERRCODE='22023'; END IF;
  RETURN to_jsonb(l);
 END $$;
-REVOKE ALL ON FUNCTION public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,date) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,date) TO service_role;
+REVOKE ALL ON FUNCTION public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,timestamptz,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,timestamptz,text) TO service_role;
 NOTIFY pgrst,'reload schema';
 COMMIT;
