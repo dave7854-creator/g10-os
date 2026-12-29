@@ -15,7 +15,7 @@ import { bindOperationsEmployee, pauseOperationsSession } from '@/operations/ope
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
-import type { Screen, VehicleStore } from '@/types';
+import type { Screen } from '@/types';
 import {
   restoreSession, touchActivity, clearSession, isSessionExpired,
   getSessionTimeout, type AppSession,
