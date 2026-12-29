@@ -1,7 +1,7 @@
 -- Synthetic rollback only; no provider API or real link creation.
 BEGIN;
 DO $$ BEGIN
- IF has_function_privilege('authenticated','public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,date)','EXECUTE')
+ IF has_function_privilege('authenticated','public.fortpeck_square_resolve_service(uuid,uuid,text,text,bigint,text,timestamptz,text)','EXECUTE')
  OR has_function_privilege('anon','public.fortpeck_staff_square_link_state(text)','EXECUTE') THEN RAISE EXCEPTION 'Provider state privileges leaked'; END IF;
  PERFORM set_config('fortpeck.test_uid',(SELECT auth_user_id::text FROM fortpeck_staff_import.staff_access WHERE active LIMIT 1),true);
 END $$;
@@ -36,17 +36,21 @@ END $$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 DO $$ DECLARE a uuid:=current_setting('fortpeck.test_uid')::uuid; lid uuid:=current_setting('fortpeck.test_link_id')::uuid; BEGIN
- BEGIN PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',9999,'Card',current_date); RAISE EXCEPTION 'Wrong amount accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
- PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',10000,'Card',current_date);
- PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',10000,'Card',current_date);
+ BEGIN PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',9999,'Card','2026-12-29T00:15:00Z'::timestamptz,'America/Denver'); RAISE EXCEPTION 'Wrong amount accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',10000,'Card','2026-12-29T00:15:00Z'::timestamptz,'America/Denver');
+ PERFORM public.fortpeck_square_resolve_service(a,lid,'paid','SYN-PAYMENT',10000,'Card','2026-12-29T00:15:00Z'::timestamptz,'America/Denver');
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE s jsonb; BEGIN
  s:=public.fortpeck_staff_repair_payments_get('Operations','b0000000-0000-4000-8000-000000000011');
+ IF (s->'entries'->0->>'paid_on') IS DISTINCT FROM '2026-12-28' THEN RAISE EXCEPTION 'Incorrect shop-local payment date'; END IF;
  IF (s->>'total_paid')::numeric<>100 OR (s->>'balance')::numeric<>0 OR jsonb_array_length(s->'entries')<>1 THEN RAISE EXCEPTION 'Provider payment duplicated or balance incorrect'; END IF;
  BEGIN PERFORM public.fortpeck_staff_repair_payment_void('Operations','b0000000-0000-4000-8000-000000000011',current_setting('fortpeck.test_link_id')::uuid,'Synthetic'); RAISE EXCEPTION 'Provider receipt void allowed'; EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
 END $$;
 RESET ROLE;
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links WHERE id=current_setting('fortpeck.test_link_id')::uuid AND provider_created_at='2026-12-29T00:15:00Z'::timestamptz AND provider_location_timezone='America/Denver') THEN RAISE EXCEPTION 'Provider instant or timezone not preserved'; END IF;
+END $;
 SELECT 'Single live reservation, balance locks, amount check, idempotent provider reconciliation and void guard verified' AS result;
 ROLLBACK;
