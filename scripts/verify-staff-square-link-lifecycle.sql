@@ -49,8 +49,8 @@ DO $$ DECLARE s jsonb; BEGIN
  BEGIN PERFORM public.fortpeck_staff_repair_payment_void('Operations','b0000000-0000-4000-8000-000000000011',current_setting('fortpeck.test_link_id')::uuid,'Synthetic'); RAISE EXCEPTION 'Provider receipt void allowed'; EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
 END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links WHERE id=current_setting('fortpeck.test_link_id')::uuid AND provider_created_at='2026-12-29T00:15:00Z'::timestamptz AND provider_location_timezone='America/Denver') THEN RAISE EXCEPTION 'Provider instant or timezone not preserved'; END IF;
-END $;
+END $$;
 SELECT 'Single live reservation, balance locks, amount check, idempotent provider reconciliation and void guard verified' AS result;
 ROLLBACK;
