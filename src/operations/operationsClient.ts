@@ -46,8 +46,10 @@ export function touchOperationsSession(){sessionStorage.setItem(activityKey,Stri
 export function pauseOperationsSession(){if(client)void client.auth.stopAutoRefresh().catch(()=>{});}
 export async function verifyOperationsStaff(c:SupabaseClient){
  const user=await c.auth.getUser();if(user.error||!user.data.user)throw Error('No verified staff identity');
- const check=await c.rpc('fortpeck_staff_import_search',{search_text:''});
- if(check.error?.code!=='22023')throw Error('Not allowlisted');
+ // Require a successful, staff-authorized board read instead of inferring
+ // access from a search validation error. Empty boards are valid.
+ const check=await c.rpc('fortpeck_staff_repair_workboard',{p_filter:'all',p_query:'',p_sort:'created',p_desc:true,p_offset:0,p_limit:1}).select('record_id');
+ if(check.error||!Array.isArray(check.data))throw Error('Unable to verify staff access');
 }
 export async function lockOperationsSession(){
  // Explicit sign-out, unlike ordinary app PIN lock. Revoke this refresh session

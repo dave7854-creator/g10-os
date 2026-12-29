@@ -71,7 +71,7 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
     {
       id: 'shop',
       title: 'Shop Management',
-      subtitle: 'Shop overview, labor & parts',
+      subtitle: 'Shop orders, labor & parts',
       icon: Wrench,
       gradient: 'from-amber-600 to-amber-700',
       iconBg: 'bg-white/15',
@@ -80,7 +80,7 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
     {
       id: 'work-orders',
       title: 'Work Orders',
-      subtitle: 'Find or create a shop order',
+      subtitle: 'TRACS orders, customers & vehicles',
       icon: FileText,
       gradient: 'from-red-600 to-red-800',
       iconBg: 'bg-white/15',
