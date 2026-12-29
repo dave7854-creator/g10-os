@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Wrench,
+  FileText,
   ShieldCheck,
   Package,
   Clock,
@@ -13,7 +14,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { Card, Badge } from '@/components/ui';
+import { Badge } from '@/components/ui';
 import { GlobalSearchBar } from '@/components/GlobalSearchBar';
 import { supabase } from '@/supabaseClient';
 import type { Screen } from '@/types';
@@ -70,9 +71,18 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
     {
       id: 'shop',
       title: 'Shop Management',
-      subtitle: 'Work orders, labor times & parts',
+      subtitle: 'Shop overview, labor & parts',
       icon: Wrench,
       gradient: 'from-amber-600 to-amber-700',
+      iconBg: 'bg-white/15',
+      iconColor: 'text-white',
+    },
+    {
+      id: 'work-orders',
+      title: 'Work Orders',
+      subtitle: 'Find or create a shop order',
+      icon: FileText,
+      gradient: 'from-red-600 to-red-800',
       iconBg: 'bg-white/15',
       iconColor: 'text-white',
     },
@@ -146,22 +156,6 @@ export function HomeScreen({ onNavigate, employee }: { onNavigate: (s: Screen) =
       {employee.role === 'manager' && (
         <GlobalSearchBar employee={employee} onNavigate={onNavigate} />
       )}
-
-      <button
-        type="button"
-        onClick={() => onNavigate('operations')}
-        className="group w-full bg-gradient-to-br from-red-600 to-red-800 rounded-3xl p-5 shadow-xl shadow-black/20 flex items-center gap-4 text-left"
-      >
-        <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center flex-shrink-0">
-          <Wrench size={28} className="text-white" strokeWidth={2.2} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-white font-bold text-lg">Operations</p>
-          <p className="text-white/80 text-sm mt-0.5">Customers, vehicles, repair work orders &amp; impounds</p>
-          <p className="text-white/70 text-xs mt-1">Private operations access within this app.</p>
-        </div>
-        <ChevronRight size={22} className="text-white/70 flex-shrink-0" />
-      </button>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         {modules.map((mod) => {

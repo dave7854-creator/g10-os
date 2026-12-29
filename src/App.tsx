@@ -11,7 +11,7 @@ import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
 import { ShopScreen } from '@/screens/ShopScreen';
 import { OperationsScreen } from '@/operations/OperationsScreen';
-import { hasOperationsSignIn, bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
+import { bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
@@ -23,7 +23,10 @@ import {
 import { supabase } from '@/supabaseClient';
 
 function App() {
-  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.search).get('screen') === 'operations' ? 'operations' : 'home');
+  const [screen, setScreen] = useState<Screen>(() => {
+    const route = new URLSearchParams(window.location.search).get('screen');
+    return route === 'operations' || route === 'work-orders' ? route : 'home';
+  });
   const [employee, setEmployee] = useState<AppEmployee | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [autoLocked, setAutoLocked] = useState(false);
@@ -32,11 +35,12 @@ function App() {
   const bumpInquiries = () => setInquiryVersion((v) => v + 1);
   const sessionRef = useRef<AppSession | null>(null);
 
-  // Store only the Operations route, not credentials, for same-app reloads.
+  // Keep direct links separate. A normal shop unlock stays on the dashboard.
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (screen === 'operations') url.searchParams.set('screen', 'operations');
-    else if (url.searchParams.get('screen') === 'operations') url.searchParams.delete('screen');
+    const route = url.searchParams.get('screen');
+    if (screen === 'operations' || screen === 'work-orders') url.searchParams.set('screen', screen);
+    else if (route === 'operations' || route === 'work-orders') url.searchParams.delete('screen');
     if (url.href !== window.location.href) window.history.replaceState(null, '', url.href);
   }, [screen]);
 
@@ -53,7 +57,6 @@ function App() {
           .eq('active', true)
           .maybeSingle();
         if (data) {
-          if (hasOperationsSignIn(data.id)) setScreen('operations');
           bindOperationsEmployee(data.id);
           setEmployee(data as AppEmployee);
         } else {
@@ -115,7 +118,6 @@ function App() {
   }, [employee]);
 
   const handleUnlock = (emp: AppEmployee) => {
-    if (hasOperationsSignIn(emp.id)) setScreen('operations');
     bindOperationsEmployee(emp.id);
     setEmployee(emp);
     setAutoLocked(false);
@@ -166,13 +168,14 @@ function App() {
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
       case 'operations': return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
-      case 'shop': return <ShopScreen onNavigate={setScreen} />;
+      case 'work-orders':
+      case 'shop': return <ShopScreen key={screen} initialView={screen === 'work-orders' ? 'work-orders' : 'dashboard'} onNavigate={setScreen} />;
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
     }
   };
 
-  const isModule = screen === 'towing' || screen === 'shop' || screen === 'parts';
+  const isModule = screen === 'towing' || screen === 'shop' || screen === 'work-orders' || screen === 'parts';
 
   return (
     <div className="min-h-screen bg-slate-950">
