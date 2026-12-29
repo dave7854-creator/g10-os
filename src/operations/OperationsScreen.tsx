@@ -20,21 +20,33 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  const [otp,setOtp]=useState(''),[codeEmail,setCodeEmail]=useState('');
  const [showPasswordSetup,setShowPasswordSetup]=useState(false),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  const [restoring,setRestoring]=useState(true);
+ const waitingForEmail=useRef(false);
  const epoch=useRef(0);
  async function verifySession(){await verifyOperationsStaff(client);touchOperationsSession();}
  useEffect(()=>{
  const n=++epoch.current;
- const restore=async()=>{try{
+ const restore=async()=>{const initial=!waitingForEmail.current;try{
   const session=await client.auth.getSession();if(epoch.current!==n)return;
   if(session.error)throw session.error;
   if(!session.data.session)return;
   if(!operationsEmployeeMatches(employeeId))throw Error('Device employee changed');
-  await verifySession();if(epoch.current===n&&operationsEmployeeMatches(employeeId)){setAuthenticated(true);setRemember(isRememberedDevice());}
+  await verifySession();if(epoch.current===n&&operationsEmployeeMatches(employeeId)){waitingForEmail.current=false;setAuthenticated(true);setNotice("");setError("");setRemember(isRememberedDevice());}
  }catch{if(epoch.current===n){setError('Unable to verify staff access. Retry or sign in again.');}}
- finally{if(epoch.current===n){setBusy(false);setRestoring(false);}}};
+ finally{if(initial&&epoch.current===n){setBusy(false);setRestoring(false);}}};
  void restore();
+ // A remembered login may finish in the email callback tab. Recheck
+ // through Auth before showing any records in this tab.
+ const resume=()=>{
+   if(waitingForEmail.current && epoch.current===n && isRememberedDevice() && operationsEmployeeMatches(employeeId)) void restore();
+ };
+ const changed=(event:StorageEvent)=>{
+   if(event.newValue && isOperationsStorageEvent(event)) resume();
+ };
+ const visible=()=>{if(document.visibilityState==='visible')resume();};
+ window.addEventListener('storage',changed);
+ document.addEventListener('visibilitychange',visible);
  const {data:{subscription}}=client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){setAuthenticated(false);setPassword('');}});
- return()=>{epoch.current++;subscription.unsubscribe();pauseOperationsSession();};
+ return()=>{epoch.current++;window.removeEventListener("storage",changed);document.removeEventListener("visibilitychange",visible);subscription.unsubscribe();pauseOperationsSession();};
  },[client]);
  async function sendEmailCode(){
  if(busy||!email.trim()||Date.now()<resendUntil)return;setBusy(true);setError('');setNotice('');
@@ -43,7 +55,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  bindOperationsEmployee(employeeId);setRememberDevice(remember);
  const redirect=new URL('/operations-callback.html',window.location.origin).toString();
  const result=await client.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:redirect}});
- if(result.error)throw result.error;startResendCooldown();if(otpEnabled){setCodeEmail(email.trim());setOtp('');setNotice('Check your email for the sign-in code. Enter it here without leaving the app.');}else setNotice('Check your email. Copy the sign-in link without opening it and paste it in the box below to enroll this installed app.');
+ if(result.error)throw result.error;waitingForEmail.current=remember;startResendCooldown();if(otpEnabled){setCodeEmail(email.trim());setOtp('');setNotice('Check your email for the sign-in code. Enter it here without leaving the app.');}else setNotice(remember?'Open the email link in this same browser and return here. If your email opens a different browser, copy the unopened link and paste it below instead.':'Copy the unopened link from your email and paste it below to sign in here.');
  }catch(err){const authError=err as {code?:string;status?:number};if(authError.code==='over_email_send_rate_limit'||authError.status===429){startResendCooldown();setError('A sign-in email was recently requested. Check your latest email, or wait 60 seconds before requesting another.');}else setError('Unable to send the sign-in email. Verify the email address and Operations access.');}finally{setBusy(false);}}
  async function verifyEmailCode(){
  if(!otpEnabled||busy||!codeEmail||email.trim()!==codeEmail||!/^\d{6,10}$/.test(otp.trim()))return;
@@ -93,7 +105,7 @@ export function OperationsScreen({employeeId,onBack,onLock}:{employeeId:string;o
  if(restoring)return <p role="status" className="p-8">Opening Operations…</p>;
  return <main className={(tab==='repair'?'max-w-screen-2xl w-full min-w-0':'max-w-5xl')+" mx-auto p-4 pt-14 pb-nav-safe lg:pt-8 md:px-8 space-y-5"}>
  <header className="flex justify-between gap-4"><div><h1 className="text-2xl font-bold">Fort Peck Auto Operations</h1><p className="text-slate-400">Private staff workspace</p></div><div className="flex flex-wrap items-start gap-2"><button type="button" onClick={onBack} className="rounded bg-slate-800 px-3 py-2">Home</button><button type="button" onClick={onLock} className="rounded bg-slate-800 px-3 py-2">Lock app</button>{authenticated&&<details className="text-sm"><summary className="cursor-pointer underline">Device security</summary><button type="button" className="mt-2 rounded bg-slate-800 p-2" onClick={()=>{if(window.confirm('Forget your authorized Operations sign-in on this device? You will need to verify once again before opening Operations.'))void lock();}}>Forget this device</button></details>}</div></header>
- {!authenticated?<form onSubmit={login} className="max-w-lg space-y-4 rounded-xl bg-slate-900 p-5"><h2 className="font-bold">Authorize this device once</h2><p className="text-sm text-slate-300">On a remembered device, your usual shop PIN opens Operations without another email sign-in. A new or forgotten device needs one secure verification.</p>
+ {!authenticated?<form onSubmit={login} className="max-w-lg space-y-4 rounded-xl bg-slate-900 p-5"><h2 className="font-bold">Finish setting up PIN access</h2><p className="text-sm text-slate-300">Your shop PIN was accepted. On your personal device, select Remember this device and verify your staff account once. Use Lock app when you finish. Your PIN will reopen repair orders while this sign-in remains valid.</p>
  {error&&<p role="alert" className="text-red-300">{error} <button type="button" disabled={busy} className="underline" onClick={()=>window.location.reload()}>Retry</button></p>}{notice&&<p role="status" className="text-green-300">{notice}</p>}
  <label className="block">Staff email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
  <label className="block">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} className="block w-full rounded bg-slate-800 p-3"/></label>
