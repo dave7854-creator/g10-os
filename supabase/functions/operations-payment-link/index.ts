@@ -1,4 +1,4 @@
-// Sandbox-only draft. Never deploy with production provider credentials or use for collection.
+// Disabled by default. Live requires explicit owner merchant/location setup and tested manual reconciliation.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 const allowedOrigins=new Set(["https://fortpeckauto.com","https://www.fortpeckauto.com","https://fort-peck-auto-operations.pages.dev","https://wolfpointautoparts.com","https://www.wolfpointautoparts.com"]);
 export function squareRequest(amountCents:number,location:string,idempotency:string){
@@ -20,6 +20,62 @@ Deno.serve(async req=>{
   const user=await client.auth.getUser(auth.slice(7));if(user.error||!user.data.user)return json({error:"Staff sign-in required"},401);
   const body=await req.json();if(body?.kind!=="Operations"||typeof body.recordId!=="string"||body.recordId.length>100)return json({error:"Saved current invoice required"},400);
   // Do not accept amount, currency, customer identity, or arbitrary redirect from the browser.
+  const state=await client.rpc("fortpeck_staff_square_link_state",{p_record:body.recordId});
+  if(state.error)return json({error:"Staff access or payment link setup unavailable"},state.error.code==="42501"?403:503);
+  const liveToken=Deno.env.get("OPERATIONS_SQUARE_LIVE_TOKEN"),liveLocation=Deno.env.get("OPERATIONS_SQUARE_LIVE_LOCATION_ID"),serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const liveEnabled=Deno.env.get("OPERATIONS_SQUARE_LIVE_LINKS_ENABLED")==="true"&&!!liveToken&&!!liveLocation&&!!serviceKey;
+  const isLiveAction=["create_live_link","check_live_link","cancel_live_link"].includes(body.action);
+  if(isLiveAction&&!liveEnabled)return json({error:"Live Square is not enabled"},503);
+  if(liveEnabled){
+   const service=createClient(url,serviceKey!,{auth:{persistSession:false,autoRefreshToken:false}});
+   const rpc=async(name:string,params:Record<string,unknown>)=>{const r=await service.rpc(name,{p_actor:user.data.user!.id,...params});if(r.error)throw Error("Secure link state unavailable");return r.data;};
+   const square=async(path:string,method="GET",payload?:unknown)=>{const r=await fetch("https://connect.squareup.com/v2"+path,{method,headers:{Authorization:"Bearer "+liveToken,"Square-Version":"2026-12-16","Content-Type":"application/json"},body:payload===undefined?undefined:JSON.stringify(payload)});if(!r.ok)throw Error("Square verification unavailable");return await r.json();};
+   const safe=(l:any)=>({mode:"live_state",state:{id:l.id,status:l.status,amount_cents:l.amount_cents,url:l.status==="open"?l.hosted_url:undefined}});
+   const verify=async(l:any)=>{
+    if(!l.provider_order_id||l.location_id!==liveLocation)throw Error("Unconfirmed checkout location");
+    const o=(await square("/orders/"+encodeURIComponent(l.provider_order_id))).order;
+    if(o?.id!==l.provider_order_id||o.location_id!==liveLocation||o.total_money?.currency!=="USD"||o.total_money?.amount!==l.amount_cents){return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});}
+    const tenders=Array.isArray(o.tenders)?o.tenders:[];
+    if(!tenders.length){if(o.state==="CANCELED"&&l.status==="open")return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"canceled"});return l;}
+    if(tenders.length!==1)return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});
+    const paymentId=tenders[0].payment_id??tenders[0].id;
+    if(typeof paymentId!=="string")return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});
+    const p=(await square("/payments/"+encodeURIComponent(paymentId))).payment;
+    if(p?.status!=="COMPLETED")return l;
+    if(p.id!==paymentId||p.order_id!==l.provider_order_id||p.location_id!==liveLocation||p.amount_money?.currency!=="USD"||p.amount_money?.amount!==l.amount_cents||(p.refunded_money?.amount??0)!==0||(p.tip_money?.amount??0)!==0)
+      return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});
+    return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"paid",p_provider_payment:p.id,p_amount:l.amount_cents,p_method:p.source_type==="CARD"?"Card":"Other",p_paid_on:String(p.created_at).slice(0,10)});
+   };
+   if(body.action==="check_live_link"||body.action==="cancel_live_link"){
+    let l=await rpc("fortpeck_square_read_service",{p_record:body.recordId});if(!l||l.status==="reserved"||l.status==="review")return json({error:"Retry creation or contact staff for unresolved provider state"},409);
+    l=await verify(l);
+    if(body.action==="cancel_live_link"&&l.status==="open"){
+     await square("/online-checkout/payment-links/"+encodeURIComponent(l.provider_link_id),"DELETE");
+     l=await verify(l);
+     if(l.status==="open")return json({error:"Cancellation not yet confirmed; invoice remains locked"},409);
+    }
+    return json(safe(l));
+   }
+   if(body.action==="create_live_link"){
+    // Server quotes again, and reserves under the same parent-order lock as mutations.
+    const q=await client.rpc("fortpeck_staff_payment_link_quote",{p_kind:"Operations",p_record:body.recordId});
+    if(q.error||q.data.revision!==body.expectedRevision||q.data.amount_cents!==body.expectedAmountCents)return json({error:"Saved balance changed; prepare again"},409);
+    let l=await rpc("fortpeck_square_reserve_service",{p_record:body.recordId,p_amount:q.data.amount_cents,p_revision:q.data.revision,p_location:liveLocation});
+    if(l.status==="open")return json(safe(l));
+    if(l.status!=="reserved")return json({error:"Existing checkout requires review"},409);
+    const payload=squareRequest(l.amount_cents,liveLocation!,l.id);
+    payload.quick_pay.name="Fort Peck Auto invoice balance";
+    const data=await square("/online-checkout/payment-links","POST",payload),link=data?.payment_link;
+    const hosted=new URL(link.url);
+    if(hosted.protocol!=="https:"||hosted.hostname!=="square.link"||hosted.username||hosted.password||!link.id||!link.order_id)throw Error("Unexpected live checkout response");
+    l=await rpc("fortpeck_square_attach_service",{p_id:l.id,p_link:link.id,p_order:link.order_id,p_url:hosted.href});
+    return json(safe(l));
+   }
+   if(state.data&&["open","reserved","review","paid"].includes(state.data.status))return json({mode:"live_state",state:state.data});
+   const q=await client.rpc("fortpeck_staff_payment_link_quote",{p_kind:"Operations",p_record:body.recordId});
+   if(q.error)return json({error:"A verified positive saved invoice balance is required"},400);
+   return json({mode:"live_ready",quote:q.data});
+  }
   const result=await client.rpc("fortpeck_staff_payment_link_quote",{p_kind:body.kind,p_record:body.recordId});
   if(result.error)return json({error:"A verified positive saved invoice balance is required"},result.error.code==="42501"?403:400);
   const quote=result.data;
