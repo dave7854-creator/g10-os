@@ -1,4 +1,4 @@
-import { Home, Wrench, ShieldCheck, Package, Clock, ClipboardList, Inbox, Settings, MessageSquare, Users, ExternalLink } from 'lucide-react';
+import { Home, Wrench, ShieldCheck, Package, Clock, ClipboardList, Inbox, Settings, MessageSquare, Users, FileText } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/supabaseClient';
 import type { Screen } from '@/types';
@@ -6,6 +6,7 @@ import type { Screen } from '@/types';
 const navItems: { id: Screen; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'shop', label: 'Shop', icon: Wrench },
+  { id: 'work-orders', label: 'Work Orders', icon: FileText },
   { id: 'towing', label: 'Towing', icon: ShieldCheck },
   { id: 'parts', label: 'Parts', icon: Package },
   { id: 'clockin', label: 'Clock In', icon: Clock },
@@ -58,12 +59,6 @@ export function BottomNav({
           </div>
         </div>
         <div className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto scrollbar-hide">
-          <button type="button" onClick={() => onNavigate('operations')}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/60 transition-all"
-            title="Open Operations within this app">
-            <ExternalLink size={18} strokeWidth={2.2} />
-            Operations
-          </button>
           {items.map((item) => {
             const Icon = item.icon;
             const active = current === item.id;
@@ -92,12 +87,6 @@ export function BottomNav({
       <div className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-50">
         <div className="mx-2 mb-2 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-3xl shadow-2xl shadow-black/50 safe-bottom">
           <div className="flex items-center justify-around px-0.5 py-1.5 gap-0 overflow-x-auto scrollbar-hide">
-            <button type="button" onClick={() => onNavigate('operations')}
-              className="flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl transition-all active:scale-90 flex-shrink-0"
-              aria-label="Operations">
-              <div className="p-1.5 rounded-lg text-slate-400"><ExternalLink size={18} strokeWidth={2.2} /></div>
-              <span className="text-[9px] font-semibold text-slate-400">Operations</span>
-            </button>
             {items.map((item) => {
               const Icon = item.icon;
               const active = current === item.id;

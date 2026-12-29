@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ChevronLeft, Search, Plus, Car, User, FileText, Wrench, Clock, DollarSign,
-  X, Loader2, Check, ChevronRight, AlertCircle, Settings, ScanLine, Camera,
-  CameraOff, Trash2, Pencil, Zap, TrendingUp, ShieldAlert, ExternalLink,
+  X, Loader2, Check, ChevronRight, AlertCircle, Settings, ScanLine,
+  CameraOff, Trash2, Pencil, Zap, ShieldAlert, ExternalLink,
   KeyRound, CheckCircle2, Building2, Users, ClipboardList, Package, Sparkles,
-  Printer, Mail, MessageSquare, CreditCard, Wallet, Receipt, Filter,
-  CircleDot, ArrowRight, Plug, Send, Copy, Stethoscope,
+  Printer, Mail, MessageSquare, CreditCard, Wallet, Receipt,
+  ArrowRight, Plug, Send, Copy, Stethoscope,
 } from 'lucide-react';
 import { supabase } from '@/supabaseClient';
 import { Card, Badge, Button } from '@/components/ui';
@@ -221,8 +221,12 @@ const SHOP_TABS: NavTab[] = [
 ];
 
 // ===== MAIN COMPONENT =====
-export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
-  const [view, setView] = useState<ShopView>('dashboard');
+export function ShopScreen({ onNavigate, initialView = 'dashboard' }: {
+  onNavigate: (s: Screen) => void;
+  initialView?: 'dashboard' | 'work-orders';
+}) {
+  const [view, setView] = useState<ShopView>(initialView);
+  const [ordersFailed, setOrdersFailed] = useState(false);
   const [workOrders, setWorkOrders] = useState<ShopWorkOrder[]>([]);
   const [customers, setCustomers] = useState<ShopCustomer[]>([]);
   const [settings, setSettings] = useState<ShopSettings | null>(null);
@@ -242,6 +246,7 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
       supabase.from('shop_payments').select('*').order('created_at', { ascending: false }),
       supabase.from('shop_payment_config').select('*').eq('id', 1).maybeSingle(),
     ]);
+    setOrdersFailed(Boolean(woRes.error || custRes.error));
     setWorkOrders((woRes.data ?? []) as ShopWorkOrder[]);
     setCustomers((custRes.data ?? []) as ShopCustomer[]);
     setSettings(setRes.data as ShopSettings | null);
@@ -261,6 +266,11 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
   const laborRate = settings?.labor_rate ?? 185;
 
   const isSubView = view === 'wo-detail' || view === 'repair-info';
+  const directOrders = initialView === 'work-orders';
+  const backFromOrder = () => {
+    setView(initialView);
+    void loadData();
+  };
 
   return (
     <>
@@ -278,8 +288,8 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
           <div className="px-4 pt-14 pb-nav-safe lg:px-8 lg:pt-8 space-y-5 animate-fade-in">
             {/* Mobile header for sub-views */}
             {isSubView && (
-              <button onClick={() => { setView('dashboard'); loadData(); }} className="flex items-center gap-1 text-slate-400 text-sm -ml-1 lg:hidden">
-                <ChevronLeft size={18} /> Back to Shop
+              <button onClick={backFromOrder} className="flex items-center gap-1 text-slate-400 text-sm -ml-1 lg:hidden">
+                <ChevronLeft size={18} /> Back to {directOrders ? 'Work Orders' : 'Shop'}
               </button>
             )}
 
@@ -300,14 +310,37 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
             )}
 
             {view === 'work-orders' && (
-              <WorkOrdersList
-                workOrders={workOrders}
-                customers={customers}
-                paymentsByWO={paymentsByWO}
-                onBack={() => setView('dashboard')}
-                onOpenWO={(wo) => { setActiveWO(wo); setView('wo-detail'); }}
-                onNewWO={() => setView('new-wo')}
-              />
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
+                  <button type="button" onClick={() => directOrders ? onNavigate('home') : setView('dashboard')}
+                    className="inline-flex items-center gap-1 py-2 hover:text-white">
+                    <ChevronLeft size={18} /> {directOrders ? 'Back to Home' : 'Back to Shop'}
+                  </button>
+                  <button type="button" onClick={() => onNavigate('operations')}
+                    className="inline-flex items-center gap-2 py-2 hover:text-white">
+                    <KeyRound size={15} /> TRACS &amp; staff records
+                  </button>
+                </div>
+                {loading ? (
+                  <p role="status" className="flex items-center gap-2 text-slate-300">
+                    <Loader2 size={18} className="animate-spin" /> Loading shop work orders…
+                  </p>
+                ) : ordersFailed ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-3 text-slate-200">
+                    Couldn’t load shop work orders.
+                    <button type="button" className="underline" onClick={() => { setLoading(true); void loadData(); }}>
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <WorkOrdersList
+                    workOrders={workOrders}
+                    customers={customers}
+                    onOpenWO={(wo) => { setActiveWO(wo); setView('wo-detail'); }}
+                    onNewWO={() => setView('new-wo')}
+                  />
+                )}
+              </>
             )}
 
             {view === 'new-wo' && (
@@ -316,7 +349,7 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
                 laborRate={laborRate}
                 onCustomers={() => setView('customers')}
                 onCreated={(wo) => { setActiveWO(wo); setView('wo-detail'); loadData(); }}
-                onBack={() => setView('dashboard')}
+                onBack={() => setView(initialView)}
               />
             )}
 
@@ -327,7 +360,7 @@ export function ShopScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
                 laborRate={laborRate}
                 taxRate={settings?.tax_rate ?? 0}
                 payments={paymentsByWO[activeWO.id] ?? []}
-                onBack={() => { setView('dashboard'); loadData(); }}
+                onBack={backFromOrder}
                 onChanged={() => loadData()}
                 onRepairInfo={(vehicle) => { setRepairInfoVehicle(vehicle); setView('repair-info'); }}
               />
@@ -542,12 +575,10 @@ function ShopDashboard({
 
 // ===== WORK ORDERS LIST =====
 function WorkOrdersList({
-  workOrders, customers, paymentsByWO, onBack, onOpenWO, onNewWO,
+  workOrders, customers, onOpenWO, onNewWO,
 }: {
   workOrders: ShopWorkOrder[];
   customers: ShopCustomer[];
-  paymentsByWO: Record<string, ShopPayment[]>;
-  onBack: () => void;
   onOpenWO: (wo: ShopWorkOrder) => void;
   onNewWO: () => void;
 }) {
@@ -577,7 +608,6 @@ function WorkOrdersList({
   return (
     <>
       <div className="flex items-center gap-2">
-        <button onClick={onBack} className="text-slate-400"><ChevronLeft size={20} /></button>
         <div className="flex-1">
           <h1 className="text-xl font-bold text-white">Work Orders</h1>
           <p className="text-xs text-slate-500">{filtered.length} of {workOrders.length}</p>
@@ -605,7 +635,7 @@ function WorkOrdersList({
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState text="No work orders match your search" />
+        <EmptyState text={workOrders.length ? 'No work orders match your search' : 'No shop work orders yet. Select New to start one.'} />
       ) : (
         <>
           {/* Desktop table */}
