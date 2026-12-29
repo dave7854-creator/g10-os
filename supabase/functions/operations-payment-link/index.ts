@@ -44,7 +44,11 @@ Deno.serve(async req=>{
     if(p?.status!=="COMPLETED")return l;
     if(p.id!==paymentId||p.order_id!==l.provider_order_id||p.location_id!==liveLocation||p.amount_money?.currency!=="USD"||p.amount_money?.amount!==l.amount_cents||(p.refunded_money?.amount??0)!==0||(p.tip_money?.amount??0)!==0)
       return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});
-    return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"paid",p_provider_payment:p.id,p_amount:l.amount_cents,p_method:p.source_type==="CARD"?"Card":"Other",p_paid_on:String(p.created_at).slice(0,10)});
+    // Use Square's verified location timezone, never the browser clock or UTC date prefix.
+    const location=(await square("/locations/"+encodeURIComponent(liveLocation!))).location;
+    if(location?.id!==liveLocation||typeof location.timezone!=="string"||!location.timezone||typeof p.created_at!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(p.created_at)||!Number.isFinite(Date.parse(p.created_at)))
+      return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});
+    return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"paid",p_provider_payment:p.id,p_amount:l.amount_cents,p_method:p.source_type==="CARD"?"Card":"Other",p_provider_created_at:p.created_at,p_location_timezone:location.timezone});
    };
    if(body.action==="check_live_link"||body.action==="cancel_live_link"){
     let l=await rpc("fortpeck_square_read_service",{p_record:body.recordId});if(!l||l.status==="reserved"||l.status==="review")return json({error:"Retry creation or contact staff for unresolved provider state"},409);
