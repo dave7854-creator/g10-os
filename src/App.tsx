@@ -11,7 +11,7 @@ import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
 import { ShopScreen } from '@/screens/ShopScreen';
 import { OperationsScreen } from '@/operations/OperationsScreen';
-import { bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
+import { hasOperationsSignIn, bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
@@ -53,6 +53,7 @@ function App() {
           .eq('active', true)
           .maybeSingle();
         if (data) {
+          if (hasOperationsSignIn(data.id)) setScreen('operations');
           bindOperationsEmployee(data.id);
           setEmployee(data as AppEmployee);
         } else {
@@ -114,6 +115,7 @@ function App() {
   }, [employee]);
 
   const handleUnlock = (emp: AppEmployee) => {
+    if (hasOperationsSignIn(emp.id)) setScreen('operations');
     bindOperationsEmployee(emp.id);
     setEmployee(emp);
     setAutoLocked(false);
