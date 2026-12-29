@@ -28,6 +28,9 @@ export function getOperationsClient(callback=false){
  if(!client){const n=generation;client=createClient(target,key,{auth:{storage:{getItem:k=>n===generation?storage.getItem(k):null,setItem:(k,v)=>{if(n===generation)storage.setItem(k,v);},removeItem:k=>{if(n===generation)storage.removeItem(k);}},persistSession:true,autoRefreshToken:false,detectSessionInUrl:callback,flowType:'implicit',storageKey}});}
  return client;
 }
+export function hasOperationsSignIn(employeeId:string){
+ return operationsEmployeeMatches(employeeId) && Boolean(storage.getItem(storageKey));
+}
 export function bindOperationsEmployee(employeeId:string){
  const associated=storage.getItem(employeeKey);
  if(associated&&associated!==employeeId){
