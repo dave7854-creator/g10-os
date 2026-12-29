@@ -71,10 +71,10 @@ Deno.serve(async req=>{
     l=await rpc("fortpeck_square_attach_service",{p_id:l.id,p_link:link.id,p_order:link.order_id,p_url:hosted.href});
     return json(safe(l));
    }
-   if(state.data&&["open","reserved","review","paid"].includes(state.data.status))return json({mode:"live_state",state:state.data});
+   if(state.data&&["open","review","paid"].includes(state.data.status))return json({mode:"live_state",state:state.data});
    const q=await client.rpc("fortpeck_staff_payment_link_quote",{p_kind:"Operations",p_record:body.recordId});
    if(q.error)return json({error:"A verified positive saved invoice balance is required"},400);
-   return json({mode:"live_ready",quote:q.data});
+   return json({mode:"live_ready",quote:q.data,state:state.data?.status==="reserved"?state.data:undefined});
   }
   const result=await client.rpc("fortpeck_staff_payment_link_quote",{p_kind:body.kind,p_record:body.recordId});
   if(result.error)return json({error:"A verified positive saved invoice balance is required"},result.error.code==="42501"?403:400);
