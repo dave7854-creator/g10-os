@@ -1,5 +1,14 @@
 // Disabled by default. Live requires explicit owner merchant/location setup and tested manual reconciliation.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+type SquareLinkState = {
+  id: string;
+  status: "reserved" | "open" | "paid" | "canceled" | "review";
+  amount_cents: number;
+  location_id: string;
+  hosted_url: string | null;
+  provider_link_id: string | null;
+  provider_order_id: string | null;
+};
 const allowedOrigins=new Set(["https://fortpeckauto.com","https://www.fortpeckauto.com","https://fort-peck-auto-operations.pages.dev","https://wolfpointautoparts.com","https://www.wolfpointautoparts.com"]);
 export function squareRequest(amountCents:number,location:string,idempotency:string){
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>100000000||!location||!idempotency)throw Error("Invalid quote");
@@ -30,8 +39,8 @@ Deno.serve(async req=>{
    const service=createClient(url,serviceKey!,{auth:{persistSession:false,autoRefreshToken:false}});
    const rpc=async(name:string,params:Record<string,unknown>)=>{const r=await service.rpc(name,{p_actor:user.data.user!.id,...params});if(r.error)throw Error("Secure link state unavailable");return r.data;};
    const square=async(path:string,method="GET",payload?:unknown)=>{const r=await fetch("https://connect.squareup.com/v2"+path,{method,headers:{Authorization:"Bearer "+liveToken,"Square-Version":"2026-12-16","Content-Type":"application/json"},body:payload===undefined?undefined:JSON.stringify(payload)});if(!r.ok)throw Error("Square verification unavailable");return await r.json();};
-   const safe=(l:any)=>({mode:"live_state",state:{id:l.id,status:l.status,amount_cents:l.amount_cents,url:l.status==="open"?l.hosted_url:undefined}});
-   const verify=async(l:any)=>{
+   const safe=(l:SquareLinkState)=>({mode:"live_state",state:{id:l.id,status:l.status,amount_cents:l.amount_cents,url:l.status==="open"?l.hosted_url:undefined}});
+   const verify=async(l:SquareLinkState)=>{
     if(!l.provider_order_id||l.location_id!==liveLocation)throw Error("Unconfirmed checkout location");
     const o=(await square("/orders/"+encodeURIComponent(l.provider_order_id))).order;
     if(o?.id!==l.provider_order_id||o.location_id!==liveLocation||o.total_money?.currency!=="USD"||o.total_money?.amount!==l.amount_cents){return await rpc("fortpeck_square_resolve_service",{p_id:l.id,p_status:"review"});}
@@ -54,6 +63,7 @@ Deno.serve(async req=>{
     let l=await rpc("fortpeck_square_read_service",{p_record:body.recordId});if(!l||l.status==="reserved"||l.status==="review")return json({error:"Retry creation or contact staff for unresolved provider state"},409);
     l=await verify(l);
     if(body.action==="cancel_live_link"&&l.status==="open"){
+     if(!l.provider_link_id)throw Error("Unconfirmed checkout link");
      await square("/online-checkout/payment-links/"+encodeURIComponent(l.provider_link_id),"DELETE");
      l=await verify(l);
      if(l.status==="open")return json({error:"Cancellation not yet confirmed; invoice remains locked"},409);
