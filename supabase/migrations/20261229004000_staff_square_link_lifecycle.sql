@@ -65,6 +65,7 @@ BEGIN
  IF l.location_id<>p_location THEN RAISE EXCEPTION 'Existing checkout belongs to different location' USING ERRCODE='55000'; END IF;
  RETURN to_jsonb(l);
  END IF;
+ IF EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links x WHERE x.record_id=p_record AND x.status='paid') THEN RAISE EXCEPTION 'A hosted payment was already collected; reconcile additional charges separately' USING ERRCODE='55000'; END IF;
  SELECT * INTO e FROM fortpeck_staff_import.repair_edits x WHERE x.source_kind='Operations' AND x.record_id=p_record;
  SELECT e.grand_total-coalesce(sum(p.amount) FILTER(WHERE p.voided_at IS NULL),0) INTO due FROM fortpeck_staff_import.repair_payments p WHERE p.source_kind='Operations' AND p.record_id=p_record;
  IF e.record_id IS NULL OR e.document_status<>'Invoice' OR e.updated_at IS DISTINCT FROM p_revision OR due IS NULL OR due<=0 OR due<>round(due,2) OR p_amount IS NULL OR due*100<>p_amount
