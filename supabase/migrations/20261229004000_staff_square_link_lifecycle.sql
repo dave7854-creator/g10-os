@@ -23,7 +23,7 @@ BEGIN
  PERFORM 1 FROM fortpeck_staff_import.repair_orders r WHERE r.id::text=rid FOR UPDATE;
  IF EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links l WHERE l.record_id=rid AND l.status IN ('reserved','open','review'))
  THEN RAISE EXCEPTION 'Resolve or cancel pending online payment link first' USING ERRCODE='55000'; END IF;
- IF TG_TABLE_NAME='repair_payments' AND TG_OP IN ('UPDATE','DELETE') AND EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links l WHERE l.id=OLD.id AND l.provider_payment_id IS NOT NULL)
+ IF TG_TABLE_NAME='repair_payments' AND TG_OP IN ('UPDATE','DELETE') AND EXISTS(SELECT 1 FROM fortpeck_staff_import.square_repair_links l WHERE l.id::text=to_jsonb(OLD)->>'id' AND l.provider_payment_id IS NOT NULL)
  THEN RAISE EXCEPTION 'Provider payments must be reconciled through Square, not voided manually' USING ERRCODE='55000'; END IF;
  END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
@@ -114,7 +114,7 @@ BEGIN
  SELECT * INTO l FROM fortpeck_staff_import.square_repair_links x WHERE x.id=p_id FOR UPDATE;
  IF p_status='paid' THEN
  IF l.status='paid' AND l.provider_payment_id=p_provider_payment THEN RETURN to_jsonb(l); END IF;
- IF l.status<>'open' OR l.provider_order_id IS NULL OR p_provider_payment IS NULL OR p_amount IS DISTINCT FROM l.amount_cents OR p_method NOT IN ('Card','Other') OR p_paid_on IS NULL
+ IF l.status<>'open' OR l.provider_order_id IS NULL OR p_provider_payment IS NULL OR p_amount IS DISTINCT FROM l.amount_cents OR p_method IS NULL OR p_method NOT IN ('Card','Other') OR p_paid_on IS NULL
  THEN RAISE EXCEPTION 'Provider payment requires review' USING ERRCODE='22023'; END IF;
  UPDATE fortpeck_staff_import.square_repair_links x SET status='paid',provider_payment_id=p_provider_payment WHERE x.id=p_id RETURNING * INTO l;
  INSERT INTO fortpeck_staff_import.repair_payments(id,source_kind,record_id,amount,method,paid_on,reference,created_by)
