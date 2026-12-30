@@ -4,10 +4,45 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>G10 OS</title>
+    <title>Fort Peck Auto | G10 OS</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <script data-cfasync="false">
+      // Only report the failing module name. Never display user data or URLs.
+      (() => {
+        let failure = '';
+        function retry() {
+          const panel = document.getElementById('start-retry');
+          if (!panel) return;
+          document.getElementById('start-status').textContent =
+            failure ? 'Could not load the sign-in page.' : 'Sign-in is taking longer than usual.';
+          document.getElementById('start-detail').textContent = failure;
+          panel.hidden = false;
+        }
+        window.addEventListener('error', event => {
+          const link = event.target;
+          const path = link instanceof HTMLScriptElement ? link.src :
+            link instanceof HTMLLinkElement && link.rel === 'modulepreload' ? link.href : event.filename;
+          const match = path && path.match(/\/assets\/([\w.-]+\.js)$/);
+          if (match) {
+            failure = (event.error ? 'Startup' : 'Download') + ' · ' + match[1];
+            retry();
+          }
+        }, true);
+        window.setTimeout(retry, 12000);
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:grid;place-content:center;text-align:center;font:16px system-ui;background:#020617;color:#f1f5f9;padding:16px">
+        <strong>Fort Peck Auto</strong>
+        <p id="start-status" role="status">Opening sign-in…</p>
+        <div id="start-retry" hidden>
+          <button type="button" style="padding:12px 22px;border:0;border-radius:12px;background:#dc2626;color:white;cursor:pointer" onclick="location.reload()">Reload</button>
+          <p id="start-detail" style="font-size:12px;color:#94a3b8"></p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

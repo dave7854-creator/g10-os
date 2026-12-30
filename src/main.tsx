@@ -4,7 +4,9 @@ import App from './App.tsx';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root');
+if (!root) throw Error('Missing app container');
+createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>
       <App />
