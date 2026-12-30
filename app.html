@@ -24,7 +24,10 @@
             link instanceof HTMLLinkElement && link.rel === 'modulepreload' ? link.href : event.filename;
           const match = path && path.match(/\/assets\/([\w.-]+\.js)$/);
           if (match) {
-            failure = (event.error ? 'Startup' : 'Download') + ' · ' + match[1];
+            const missing = performance.getEntriesByType('resource').find(r =>
+              r.responseStatus >= 400 && r.name.startsWith(location.origin + '/assets/') && r.name.endsWith('.js'));
+            failure = missing ? 'HTTP ' + missing.responseStatus + ' · ' + missing.name.split('/').pop() :
+              (event.error ? 'Startup' : 'Download') + ' · ' + match[1];
             retry();
           }
         }, true);

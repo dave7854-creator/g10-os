@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { BottomNav } from '@/components/BottomNav';
 import { DeviceAccess } from '@/components/DeviceAccess';
 import { pairedDevice, pairKey, lockKey } from '@/operations/pinVault';
@@ -10,7 +10,6 @@ import { ClockInScreen } from '@/screens/ClockInScreen';
 import { TimesheetScreen } from '@/screens/TimesheetScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
-import { ShopScreen } from '@/screens/ShopScreen';
 import { OperationsScreen } from '@/operations/OperationsScreen';
 import { bindOperationsEmployee, endPinSession, usingDevicePin, pauseOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
@@ -22,6 +21,9 @@ import {
   getSessionTimeout, type AppSession,
 } from '@/auth/sessionService';
 import { supabase } from '@/supabaseClient';
+
+// The separate Shop management editor isn't needed for login or TRACS.
+const ShopScreen = lazy(() => import('@/screens/ShopScreen').then(module => ({ default: module.ShopScreen })));
 
 function App() {
   const [screen, setScreen] = useState<Screen>(() => {
@@ -212,7 +214,11 @@ function App() {
           </div>
         );
         return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
-      case 'shop': return <ShopScreen onNavigate={setScreen} />;
+      case 'shop': return (
+        <Suspense fallback={<p role="status" className="p-8 text-white">Opening Shop…</p>}>
+          <ShopScreen onNavigate={setScreen} />
+        </Suspense>
+      );
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;
     }

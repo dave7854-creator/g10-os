@@ -12,6 +12,11 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      output: {
+        // Give this release a clean set of script URLs on the custom domain.
+        entryFileNames: chunk => chunk.name === 'app' ? 'assets/staff-[hash].js' : 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/module-[name]-[hash].js',
+      },
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         app: fileURLToPath(new URL('./app.html', import.meta.url)),
