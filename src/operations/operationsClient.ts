@@ -10,6 +10,15 @@ let client:SupabaseClient|null=null;
 let generation=0;
 let vault:PinVault|null=null;
 
+// Password recovery is confined to the callback page. It must never reuse
+// a staff session, write to the paired vault or broadcast to other tabs.
+export function createRecoveryClient(){
+  return createClient(target,key,{auth:{
+    persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,
+    storageKey:'fp.recovery.'+crypto.randomUUID(),flowType:'implicit'
+  }});
+}
+
 export function usingDevicePin(){return Boolean(vault?.valid());}
 export function endPinSession(notify=true){
   if(!vault)return;
@@ -98,6 +107,7 @@ export async function verifyOperationsStaff(c:SupabaseClient){
  if(vault && (c!==client||!vault.valid()||vault.staff!==user.data.user.id))throw Error('Account mismatch');
  const check=await c.rpc('fortpeck_staff_repair_workboard',{p_filter:'all',p_query:'',p_sort:'created',p_desc:true,p_offset:0,p_limit:1}).select('record_id');
  if(check.error||!Array.isArray(check.data))throw Error('Unable to verify staff access');
+ return user.data.user;
 }
 export async function lockOperationsSession(){
  if(vault){

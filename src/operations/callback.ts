@@ -1,6 +1,16 @@
 import {getOperationsClient,touchOperationsSession,verifyOperationsStaff,lockOperationsSession} from './operationsClient';
 import {pairedDevice} from './pinVault';
+import {readRecovery} from './passwordRecovery';
+import {showRecovery} from './RecoveryPage';
+
 void(async()=>{
+ // Process recovery before the normal redirect, including on paired devices.
+ const recovery=readRecovery(window.location);
+ if(recovery){
+   window.history.replaceState(null,'',window.location.pathname+'?reset=1');
+   await showRecovery(recovery);
+   return;
+ }
  if(pairedDevice()){window.location.replace('/app?screen=work-orders');return;}
  const client=getOperationsClient(true);
  const status=document.getElementById('status');
