@@ -186,7 +186,9 @@
     height: auto !important;
     overflow: visible !important;
   }
-  body:has(> .work-order-print) > :not(.work-order-print),
+  body:has(> .work-order-print) > :not(.work-order-print) {
+    display: none !important;
+  }
   .work-order-print .print-hide,
   .work-order-print .repair-print-controls {
     display: none !important;
