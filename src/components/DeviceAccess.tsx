@@ -81,6 +81,7 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
       <p className="text-sm text-slate-300">Use your Fort Peck Auto staff account and current shop PIN once. After setup, use just your PIN in this browser.</p>
       <label className="block text-sm">Operations email<input name="email" autoComplete="username" type="email" required className={field}/></label>
       <label className="block text-sm">Operations password<input name="password" autoComplete="current-password" type="password" required className={field}/></label>
+      <a className="block text-sm font-semibold text-cyan-300 underline underline-offset-4" href="/operations-callback?reset=1">Forgot password?</a>
       <label className="block text-sm">Current 4-digit shop PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" required maxLength={4} pattern="[0-9]{4}" className={field}/></label>
       <label className="flex gap-3 text-sm text-slate-300"><input type="checkbox" required className="mt-1 h-4 w-4 shrink-0"/>This is my private device. Anyone with my shop PIN and this browser could access customer records.</label>
       {error&&<p role="alert" className="text-rose-300 text-sm">{error}</p>}
@@ -88,7 +89,7 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
       <details className="text-sm text-slate-300">
         <summary className="cursor-pointer text-center underline">Operations sign-in help</summary>
         <p className="mt-3">Your staff password is separate from your Gmail and Supabase dashboard passwords.</p>
-        {!paired&&<p className="mt-2">If you need a new password, <a className="underline text-white" href="/app?screen=operations">open staff sign-in</a>, enter your shop PIN, then request a one-time sign-in link. Once inside, select “Set or update a password for Operations” and return here.</p>}
+        <p className="mt-2">Use “Forgot password?” to reset your Operations password by email. Then return here with your new password and the same shop PIN.</p>
       </details>
       <button disabled={busy} type="button" onClick={()=>change(paired?'pin':'shop')} className="w-full text-sm text-slate-300 py-1">Back to keypad</button>
     </form>
