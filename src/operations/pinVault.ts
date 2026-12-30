@@ -4,7 +4,7 @@ export const pairKey = 'fp.device.v1';
 export const lockKey = 'fp.lock.v1';
 export function pairedDevice() { return localStorage.getItem(pairKey); }
 const sessionKey = (id: string) => 'fp.session.' + id;
-const enc = new TextEncoder();
+const encode = (value:string) => new TextEncoder().encode(value);
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 const b64 = (bytes: Uint8Array) => btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''));
 const un64 = (s:string) => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
@@ -28,7 +28,7 @@ async function deviceKey(id:string, action:'read'|'write'|'delete', key?:CryptoK
   } finally { db.close(); }
 }
 async function sign(key:CryptoKey, message:string) {
-  return crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return crypto.subtle.sign('HMAC', key, encode(message));
 }
 async function proof(key:CryptoKey,id:string,pin:string) {
   if(!/^\d{4}$/.test(pin)) throw Error('Invalid PIN');
@@ -48,11 +48,11 @@ export function pinVault(id:string, employee:string, staff:string, secret:Crypto
   const name=sessionKey(id);
   let live:CryptoKey|null=secret;
   const valid=()=>live!==null && pairedDevice()===id;
-  const params=(iv:ReturnType<typeof un64>,slot:string)=>({name:'AES-GCM',iv,additionalData:enc.encode(JSON.stringify([id,employee,staff,slot]))});
+  const params=(iv:ReturnType<typeof un64>,slot:string)=>({name:'AES-GCM',iv,additionalData:encode(JSON.stringify([id,employee,staff,slot]))});
   async function seal(slot:string,value:string) {
     if(!live) throw Error('Locked');
     const iv=crypto.getRandomValues(new Uint8Array(12));
-    const body=await crypto.subtle.encrypt(params(iv,slot),live,enc.encode(value));
+    const body=await crypto.subtle.encrypt(params(iv,slot),live,encode(value));
     return b64(iv)+'.'+b64(new Uint8Array(body));
   }
   const storage={
