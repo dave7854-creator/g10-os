@@ -1,14 +1,24 @@
 import {getOperationsClient,touchOperationsSession,verifyOperationsStaff,lockOperationsSession} from './operationsClient';
 import {pairedDevice} from './pinVault';
-import {readRecovery} from './passwordRecovery';
-import {showRecovery} from './RecoveryPage';
+import {createElement} from 'react';
+import {createRoot} from 'react-dom/client';
+import {readRecovery, openReset} from './passwordRecovery';
+import {RecoveryPage} from './RecoveryPage';
 
 void(async()=>{
  // Process recovery before the normal redirect, including on paired devices.
  const recovery=readRecovery(window.location);
  if(recovery){
-   window.history.replaceState(null,'',window.location.pathname+'?reset=1');
-   await showRecovery(recovery);
+   const page = recovery.kind === 'request' ? '?reset=1' : '?reset=link';
+   window.history.replaceState(null,'',window.location.pathname+page);
+   let reset:Awaited<ReturnType<typeof openReset>>|undefined;
+   if(recovery.kind === 'verify'){
+     try { reset = await openReset(recovery); } catch { /* Offer a fresh link. */ }
+   }
+   const invalid = !reset && recovery.kind !== 'request';
+   document.title = invalid ? 'Link unavailable | Fort Peck Auto' : 'Reset Operations password | Fort Peck Auto';
+   const root = createRoot(document.getElementById('callback')!);
+   root.render(createElement(RecoveryPage,{reset,invalid}));
    return;
  }
  if(pairedDevice()){window.location.replace('/app?screen=work-orders');return;}

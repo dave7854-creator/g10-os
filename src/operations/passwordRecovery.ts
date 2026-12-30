@@ -15,7 +15,7 @@ export function readRecovery(location:Pick<Location,'search'|'hash'>):Recovery|n
     const refresh_token = fragment.get('refresh_token');
     return access_token && refresh_token ? {kind:'verify', access_token, refresh_token} : {kind:'invalid'};
   }
-  if (query.get('type') === 'recovery') return {kind:'invalid'};
+  if (query.get('type') === 'recovery' || query.get('reset') === 'link') return {kind:'invalid'};
   if (query.get('reset') === '1') return {kind:'request'};
   return null;
 }

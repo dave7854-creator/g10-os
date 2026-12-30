@@ -1,7 +1,6 @@
 import {useState, type FormEvent} from 'react';
-import {createRoot} from 'react-dom/client';
 import {LockKeyhole} from 'lucide-react';
-import {openReset, requestReset, type Recovery} from './passwordRecovery';
+import {type openReset, requestReset} from './passwordRecovery';
 import '../index.css';
 
 const setup = '/app?setup=pin&screen=work-orders';
@@ -10,12 +9,22 @@ const action = 'block w-full rounded-xl bg-red-600 px-3 py-3 text-center font-bo
 const link = 'block text-center text-sm text-cyan-300 underline underline-offset-4';
 type Reset = Awaited<ReturnType<typeof openReset>>;
 
-function RecoveryPage({reset, invalid}:{reset?:Reset; invalid:boolean}) {
+export function RecoveryPage({reset, invalid}:{reset?:Reset; invalid:boolean}) {
   const [busy,setBusy] = useState(false);
   const [cooling,setCooling] = useState(false);
   const [saved,setSaved] = useState(false);
   const [notice,setNotice] = useState('');
-  const [error,setError] = useState(invalid ? 'This link could not be verified. It may have expired or already been used. Request a new reset link below or return to staff sign-in.' : '');
+  const [error,setError] = useState('');
+
+  if (invalid) return <main className="mx-auto w-full max-w-md px-5 py-12">
+    <section className="space-y-5 rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-xl">
+      <div className="text-xs font-bold uppercase tracking-wider text-slate-300">Fort Peck Auto</div>
+      <h1 className="text-2xl font-bold">Link unavailable</h1>
+      <p role="alert">We couldn’t verify this link. It may have expired or already been used. Open the newest email or request a fresh link.</p>
+      <a className={action} href="/app?screen=operations">Return to staff sign-in</a>
+      <a className={link} href="/operations-callback?reset=1">Request a new password reset link</a>
+    </section>
+  </main>;
 
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,7 +63,7 @@ function RecoveryPage({reset, invalid}:{reset?:Reset; invalid:boolean}) {
       {saved ? <>
         <p role="status">Your shop PIN is unchanged. On your private device, use your new Operations password and current PIN once to connect Shop and Work Orders.</p>
         <a className={action} href={setup}>Set up one PIN</a>
-      </> : <form onSubmit={submit} className="space-y-4">
+      </> : <form method="post" onSubmit={submit} className="space-y-4">
         {reset ? <>
           <p className="text-sm text-slate-300">You’re changing the Operations password for <strong className="break-all text-white">{reset.email}</strong>. Use at least 12 characters and a password unique to this account.</p>
           <input type="hidden" name="username" autoComplete="username" value={reset.email}/>
@@ -73,15 +82,4 @@ function RecoveryPage({reset, invalid}:{reset?:Reset; invalid:boolean}) {
       <a className={link} href="/app?screen=operations">Return to staff sign-in</a>
     </section>
   </main>;
-}
-
-export async function showRecovery(recovery:Recovery) {
-  document.title = 'Reset Operations password | Fort Peck Auto';
-  const root = createRoot(document.getElementById('callback')!);
-  let reset:Reset|undefined;
-  if (recovery.kind === 'verify') {
-    root.render(<p className="p-6" role="status">Checking your reset link…</p>);
-    try { reset = await openReset(recovery); } catch { /* Offer a fresh link. */ }
-  }
-  root.render(<RecoveryPage reset={reset} invalid={!reset && recovery.kind !== 'request'}/>);
 }
