@@ -41,12 +41,16 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
         message='Setup failed. Check your Operations email and password and allow site storage.';
         await enrollPin(matches[0].id,setup.email,setup.password,pin);
       }
-      message='PIN unavailable. After five misses, wait 15 minutes. If needed, set up again.';
+      message='After 5 misses wait 15 minutes. After 10 or a PIN change, set up again.';
       const id=await unlockPin(pin);
       message='Could not confirm your active shop profile. Please retry.';
       const {data,error:profileError}=await supabase.from('employees')
-        .select('id,name,role,active,created_at').eq('id',id).eq('active',true).maybeSingle();
+        .select('id,name,role,active,created_at,pin_code').eq('id',id).eq('active',true).maybeSingle();
       if(profileError || !data || !usingDevicePin())throw Error();
+      if(data.pin_code!==pin){
+        message='Your shop PIN changed. Set up again with your current PIN.';
+        throw Error();
+      }
       const emp:AppEmployee={...data,pin_code:''};
       saveSession({id:emp.id,name:emp.name,role:emp.role,active:emp.active,source:'employees'});
       const url=new URL(location.href);

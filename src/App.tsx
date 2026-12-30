@@ -208,7 +208,7 @@ function App() {
       case 'operations':
         if (pairedDevice() && !usingDevicePin()) return (
           <div className="px-6 pt-20 text-white">
-            <button type="button" onClick={handleLock} className="rounded-xl px-4 py-3 bg-red-600">Unlock Work Orders with paired PIN</button>
+            <button type="button" onClick={()=>{handleLock();setScreen('work-orders');}} className="rounded-xl px-4 py-3 bg-red-600">Unlock Work Orders with paired PIN</button>
           </div>
         );
         return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
