@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft, Search, Plus, Car, User, FileText, Wrench, Clock, DollarSign,
   X, Loader2, Check, ChevronRight, AlertCircle, Settings, ScanLine,
@@ -1305,7 +1306,7 @@ function WorkOrderDetail({
         <button onClick={() => setShowSendInvoice(true)} className="w-9 h-9 rounded-xl bg-red-600/20 border border-red-600/30 flex items-center justify-center active:scale-90 transition-transform">
           <Send size={18} className="text-red-400" />
         </button>
-        <button onClick={() => setShowPrint(true)} className="w-9 h-9 rounded-xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-center active:scale-90 transition-transform">
+        <button type="button" aria-label="Print work order" disabled={loading} onClick={() => setShowPrint(true)} className="w-9 h-9 rounded-xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-center active:scale-90 transition-transform">
           <Printer size={18} className="text-slate-300" />
         </button>
         <Badge color="blue">${laborRate.toFixed(0)}/hr</Badge>
@@ -1591,8 +1592,10 @@ function WorkOrderDetail({
         />
       )}
 
-      {showPrint && (
+      {!loading && (
         <PrintWorkOrderModal
+          key={showPrint ? 'preview' : 'print-only'}
+          open={showPrint}
           wo={wo}
           customer={customer}
           vehicle={vehicle}
@@ -2844,10 +2847,11 @@ function AddPaymentModal({ balanceDue, onClose, onAdd }: {
 
 // ===== PRINT WORK ORDER MODAL =====
 function PrintWorkOrderModal({
-  wo, customer, vehicle, operations, parts, payments,
+  open, wo, customer, vehicle, operations, parts, payments,
   laborSubtotal, partsSellTotal, coreChargeTotal, taxAmount,
   grandTotal, totalPaid, balanceDue, onClose,
 }: {
+  open: boolean;
   wo: ShopWorkOrder;
   customer: ShopCustomer | null;
   vehicle: ShopVehicle | null;
@@ -2863,7 +2867,6 @@ function PrintWorkOrderModal({
   balanceDue: number;
   onClose: () => void;
 }) {
-  const printRef = useRef<HTMLDivElement>(null);
   const [emailAddr, setEmailAddr] = useState(customer?.email ?? '');
   const [phoneNum, setPhoneNum] = useState(customer?.phone ?? '');
   const [sending, setSending] = useState<'email' | 'text' | null>(null);
@@ -2923,11 +2926,11 @@ Thank you for your business!`;
     setSending(null);
   };
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center lg:items-center" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-fade-in" />
+  return createPortal(
+    <div data-preview={open} className="work-order-print fixed inset-0 z-[80] flex items-end justify-center lg:items-center" onClick={onClose}>
+      <div className="print-hide absolute inset-0 bg-black/80 backdrop-blur-sm animate-fade-in" />
       <div
-        className="relative w-full max-w-2xl bg-slate-900 rounded-t-3xl lg:rounded-2xl border-t lg:border border-slate-700/50 max-h-[90vh] overflow-y-auto scrollbar-hide animate-slide-up"
+        className="shop-print-panel relative w-full max-w-2xl bg-slate-900 rounded-t-3xl lg:rounded-2xl border-t lg:border border-slate-700/50 max-h-[90vh] overflow-y-auto scrollbar-hide animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 bg-slate-900/95 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-slate-800 z-10 print-hide">
@@ -2966,13 +2969,13 @@ Thank you for your business!`;
           <p className="text-xs text-slate-500 font-semibold mb-2">Preview:</p>
         </div>
 
-        <div ref={printRef} className="print-area bg-white text-black mx-auto mb-4" style={{ maxWidth: '8.5in', padding: '0.75in' }}>
+        <div className="print-area bg-white text-black mx-auto mb-4" style={{ maxWidth: '8.5in', padding: '0.75in' }}>
           <div className="border-b-2 border-black pb-4 mb-6">
             <div className="flex items-start justify-between">
               <div>
-                <h1 className="text-2xl font-bold">Wolf Point Auto</h1>
-                <p className="text-sm text-gray-600 mt-1">123 Main Street · Wolf Point, MT 59201</p>
-                <p className="text-sm text-gray-600">(406) 555-0100</p>
+                <h1 className="text-2xl font-bold">Fort Peck Auto, LLC</h1>
+                <p className="text-sm text-gray-600 mt-1">301 1st Ave North · Wolf Point, MT 59201</p>
+                <p className="text-sm text-gray-600">406-653-1011</p>
               </div>
               <div className="text-right">
                 <h2 className="text-xl font-bold">WORK ORDER</h2>
@@ -3060,7 +3063,7 @@ Thank you for your business!`;
             </div>
           )}
 
-          <div className="flex justify-end mb-6">
+          <div className="print-totals flex justify-end mb-6">
             <div className="w-64 space-y-1">
               <div className="flex justify-between text-xs">
                 <span>Labor Subtotal:</span>
@@ -3127,7 +3130,7 @@ Thank you for your business!`;
             </div>
           )}
 
-          <div className="border-t border-gray-300 pt-4">
+          <div className="print-terms border-t border-gray-300 pt-4">
             <p className="text-xs text-gray-500">
               Thank you for your business. All work is guaranteed for 12 months or 12,000 miles, whichever comes first.
             </p>
@@ -3150,7 +3153,8 @@ Thank you for your business!`;
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
