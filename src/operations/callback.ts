@@ -1,6 +1,8 @@
 import {getOperationsClient,touchOperationsSession,verifyOperationsStaff,lockOperationsSession} from './operationsClient';
-const client=getOperationsClient(true);
+import {pairedDevice} from './pinVault';
 void(async()=>{
+ if(pairedDevice()){window.location.replace('/app?screen=work-orders');return;}
+ const client=getOperationsClient(true);
  const status=document.getElementById('status');
  try{
  const session=await client.auth.getSession();

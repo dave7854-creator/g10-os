@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { BottomNav } from '@/components/BottomNav';
-import { AppLock } from '@/components/AppLock';
+import { DeviceAccess } from '@/components/DeviceAccess';
+import { pairedDevice, pairKey, lockKey } from '@/operations/pinVault';
 import type { AppEmployee } from '@/components/AppLock';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { PartsModule } from '@/screens/PartsModule';
@@ -11,7 +12,7 @@ import { SettingsScreen } from '@/screens/SettingsScreen';
 import { TowingScreen } from '@/towing/TowingScreen';
 import { ShopScreen } from '@/screens/ShopScreen';
 import { OperationsScreen } from '@/operations/OperationsScreen';
-import { bindOperationsEmployee, pauseOperationsSession } from '@/operations/operationsClient';
+import { bindOperationsEmployee, endPinSession, usingDevicePin, pauseOperationsSession } from '@/operations/operationsClient';
 import { CustomerAccountsScreen } from '@/screens/CustomerAccountsScreen';
 import { MessageCenter } from '@/messaging/MessageCenter';
 import { useVehicleStore } from '@/vehicleStore';
@@ -44,21 +45,53 @@ function App() {
     if (url.href !== window.location.href) window.history.replaceState(null, '', url.href);
   }, [screen]);
 
+  // The old shop session is never a credential for a paired browser.
+  useEffect(() => {
+    const lock = (notify: boolean) => {
+      endPinSession(notify);
+      pauseOperationsSession();
+      clearSession();
+      setEmployee(null);
+    };
+    const changed = (e: StorageEvent) => {
+      if (e.key === lockKey || e.key === pairKey || e.key === null) lock(false);
+    };
+    const leaving = () => { if (usingDevicePin()) lock(false); };
+    const resumed = () => {
+      if (employee && usingDevicePin() && !restoreSession()) lock(true);
+    };
+    window.addEventListener('storage', changed);
+    window.addEventListener('pagehide', leaving);
+    window.addEventListener('focus', resumed);
+    document.addEventListener('visibilitychange', resumed);
+    return () => {
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('pagehide', leaving);
+      window.removeEventListener('focus', resumed);
+      document.removeEventListener('visibilitychange', resumed);
+    };
+  }, [employee]);
+
   // Restore session on mount
   useEffect(() => {
+    if (pairedDevice() || new URLSearchParams(location.search).get('setup') === 'pin') {
+      clearSession();
+      setRestoring(false);
+      return;
+    }
     const session = restoreSession();
     if (session?.user.source === 'employees') {
       sessionRef.current = session;
       (async () => {
         const { data } = await supabase
           .from('employees')
-          .select('*')
+          .select('id,name,role,active,created_at')
           .eq('id', session.user.id)
           .eq('active', true)
           .maybeSingle();
         if (data) {
           bindOperationsEmployee(data.id);
-          setEmployee(data as AppEmployee);
+          setEmployee({ ...data, pin_code: '' });
         } else {
           clearSession();
         }
@@ -93,6 +126,7 @@ function App() {
       if (!raw) {
         setEmployee(null);
         setAutoLocked(true);
+        endPinSession();
         pauseOperationsSession();
         setScreen('home');
         return;
@@ -102,6 +136,7 @@ function App() {
         if (isSessionExpired(session)) {
           clearSession();
           setAutoLocked(true);
+          endPinSession();
           pauseOperationsSession();
           setEmployee(null);
           setScreen('home');
@@ -110,6 +145,7 @@ function App() {
         clearSession();
         setEmployee(null);
         setAutoLocked(true);
+        endPinSession();
         pauseOperationsSession();
         setScreen('home');
       }
@@ -124,6 +160,7 @@ function App() {
   };
 
   const handleLock = useCallback(() => {
+    endPinSession();
     pauseOperationsSession();
     clearSession();
     setEmployee(null);
@@ -153,7 +190,7 @@ function App() {
             <button onClick={handleAutoLockDismiss} className="text-amber-400 text-xs mt-1">Dismiss</button>
           </div>
         )}
-        <AppLock onUnlock={handleUnlock} />
+        <DeviceAccess onUnlock={handleUnlock} />
       </div>
     );
   }
@@ -168,7 +205,13 @@ function App() {
       case 'settings': return <SettingsScreen onNavigate={setScreen} store={store} onLock={handleLock} employeeName={employee.name} />;
       case 'towing': return <TowingScreen onBack={() => setScreen('home')} onNavigate={setScreen} />;
       case 'work-orders':
-      case 'operations': return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
+      case 'operations':
+        if (pairedDevice() && !usingDevicePin()) return (
+          <div className="px-6 pt-20 text-white">
+            <button type="button" onClick={()=>{handleLock();setScreen('work-orders');}} className="rounded-xl px-4 py-3 bg-red-600">Unlock Work Orders with paired PIN</button>
+          </div>
+        );
+        return <OperationsScreen employeeId={employee.id} onBack={()=>setScreen('home')} onLock={handleLock} />;
       case 'shop': return <ShopScreen onNavigate={setScreen} />;
       case 'customer-accounts': return employee.role === 'manager' ? <CustomerAccountsScreen onNavigate={setScreen} employee={employee} /> : <HomeScreen onNavigate={setScreen} employee={employee} />;
       case 'messages': return <MessageCenter onNavigate={setScreen} employeeName={employee.name} />;

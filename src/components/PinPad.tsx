@@ -44,14 +44,10 @@ export function PinPad({
 
   const pressDigit = (d: string) => {
     if (disabled || checking) return;
-    setPin((p) => {
-      if (p.length >= maxLength) return p;
-      const next = p + d;
-      if (autoSubmit && next.length === maxLength) {
-        onSubmit(next);
-      }
-      return next;
-    });
+    if (pin.length >= maxLength) return;
+    const next = pin + d;
+    setPin(next);
+    if (autoSubmit && next.length === maxLength) onSubmit(next);
   };
 
   const backspace = () => {
@@ -60,7 +56,7 @@ export function PinPad({
   };
 
   return (
-    <div className="fixed inset-0 bg-black flex flex-col items-center justify-start px-6 select-none pt-16">
+    <div className="fixed inset-0 overflow-y-auto bg-black flex flex-col items-center justify-start px-6 select-none pt-16">
       {/* Top section: icon + title + dots */}
       <div className="flex flex-col items-center justify-start w-full max-w-sm">
         {icon && (
@@ -87,7 +83,7 @@ export function PinPad({
         </div>
 
         {/* Error / checking indicator */}
-        <div className="h-8 mt-4 flex items-center justify-center">
+        <div className="min-h-8 mt-4 flex items-center justify-center">
           {error && (
             <div className="flex items-center gap-2 px-3 py-1.5">
               <AlertCircle size={15} className="text-red-400" />
