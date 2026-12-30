@@ -85,25 +85,37 @@ export type PinVault=ReturnType<typeof pinVault>;
 function temporary(url:string,publicKey:string){
   return createClient(url,publicKey,{auth:{storageKey:'fp.setup.'+crypto.randomUUID(),persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 }
+// Translate only known failures, never display a raw Auth or database response.
+export class SetupError extends Error {}
+function loginError(code?: string,status?: number){
+  if(code==='invalid_credentials'||code==='invalid_grant'){
+    return new SetupError('Your shop PIN matched. Check your Operations email and password. Use the staff password you set in Fort Peck Auto.');
+  }
+  if(status===429)return new SetupError('Too many sign-in attempts. Wait a few minutes before trying again.');
+  if(status===0 || (status && status>=500))return new SetupError('Could not reach Operations. Check your connection and try again.');
+  return new SetupError('Operations could not sign you in. Check your staff account or use the sign-in help below.');
+}
+
 export async function enroll(url:string,publicKey:string,employee:string,email:string,password:string,pin:string) {
   const client=temporary(url,publicKey);
   const key=await crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign']);
   const id=crypto.randomUUID();
   const previous=pairedDevice();
   const signed=await client.auth.signInWithPassword({email:email.trim(),password});
-  if(signed.error || !signed.data.session)throw Error('Sign-in failed');
+  if(signed.error || !signed.data.session)throw loginError(signed.error?.code,signed.error?.status);
   try {
     const result=await client.rpc('fp_pair_v1',{p_employee:employee,p_device:id,p_proof:await proof(key,id,pin)});
-    if(result.error||typeof result.data!=='string'||result.data.length!==72)throw Error('Enrollment denied');
+    if(result.error||typeof result.data!=='string'||result.data.length!==72)throw new SetupError('Your password was accepted, but Operations could not approve this device. Check staff access before retrying.');
     const vault=pinVault(id,employee,signed.data.user.id,await cipher(key,id,result.data));
     await deviceKey(id,'write',key);
-    if(pairedDevice()!==previous)throw Error('Device changed');
+    if(pairedDevice()!==previous)throw new SetupError('Device setup changed in another tab. Reload and try again.');
     await vault.initialize(signed.data.session);
     vault.close();
   } catch(err) {
     await client.auth.signOut({scope:'local'}).catch(()=>{});
     await forgetLocalDevice(id).catch(()=>{});
-    throw err;
+    if(err instanceof SetupError)throw err;
+    throw new SetupError('Your password was accepted, but this browser could not save the pairing. Allow site storage and try again.');
   }
   if(previous){
     await forgetLocalDevice(previous).catch(()=>{});

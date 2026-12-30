@@ -4,7 +4,7 @@ import {AppLock, type AppEmployee} from './AppLock';
 import {PinPad} from './PinPad';
 import {saveSession} from '@/auth/sessionService';
 import {supabase} from '@/supabaseClient';
-import {pairedDevice} from '@/operations/pinVault';
+import {pairedDevice, SetupError} from '@/operations/pinVault';
 import {enrollPin, endPinSession, unlockPin, usingDevicePin} from '@/operations/operationsClient';
 
 const field='mt-1 w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-white focus:border-cyan-400';
@@ -38,7 +38,7 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
         const matches=profiles.data.filter(p=>p.pin_code===pin);
         message='Check your current shop PIN. It must match one active employee.';
         if(matches.length!==1)throw Error();
-        message='Setup failed. Check your Operations email and password and allow site storage.';
+        message='Could not start pairing. Check your connection and allow browser storage for this site.';
         await enrollPin(matches[0].id,setup.email,setup.password,pin);
       }
       message='After 5 misses wait 15 minutes. After 10 or a PIN change, set up again.';
@@ -57,9 +57,9 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
       url.searchParams.delete('setup');
       history.replaceState(null,'',url);
       onUnlock(emp);
-    }catch{
+    }catch(err){
       endPinSession(false);
-      setError(message);
+      setError(err instanceof SetupError ? err.message : message);
     }finally{
       pending.current=false;
       setBusy(false);
@@ -68,20 +68,28 @@ export function DeviceAccess({onUnlock}:{onUnlock:(employee:AppEmployee)=>void})
   function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const data=new FormData(e.currentTarget);
-    e.currentTarget.reset();
+    for(const field of ['password','pin']){
+      const input=e.currentTarget.elements.namedItem(field);
+      if(input instanceof HTMLInputElement)input.value='';
+    }
     void unlock(String(data.get('pin')),{email:String(data.get('email')),password:String(data.get('password'))});
   }
   if(mode==='setup')return <main className="w-full max-w-md px-5 py-12 text-white">
     <form onSubmit={submit} className="space-y-4 rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-xl">
       <div className="flex gap-2 items-center text-xs font-bold tracking-wider uppercase text-slate-300"><LockKeyhole size={16}/> Fort Peck Auto</div>
       <h1 className="text-2xl font-bold">One PIN for Shop and Work Orders</h1>
-      <p className="text-sm text-slate-300">Use your existing shop PIN and Operations password once. Future visits in this browser use just your PIN.</p>
+      <p className="text-sm text-slate-300">Use your Fort Peck Auto staff account and current shop PIN once. After setup, use just your PIN in this browser.</p>
       <label className="block text-sm">Operations email<input name="email" autoComplete="username" type="email" required className={field}/></label>
       <label className="block text-sm">Operations password<input name="password" autoComplete="current-password" type="password" required className={field}/></label>
       <label className="block text-sm">Current 4-digit shop PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" required maxLength={4} pattern="[0-9]{4}" className={field}/></label>
       <label className="flex gap-3 text-sm text-slate-300"><input type="checkbox" required className="mt-1 h-4 w-4 shrink-0"/>This is my private device. Anyone with my shop PIN and this browser could access customer records.</label>
       {error&&<p role="alert" className="text-rose-300 text-sm">{error}</p>}
       <button disabled={busy} className="w-full rounded-xl py-3 font-bold bg-red-600 disabled:opacity-60">{busy?'Checking access…':paired?'Replace device pairing':'Set up and open'}</button>
+      <details className="text-sm text-slate-300">
+        <summary className="cursor-pointer text-center underline">Operations sign-in help</summary>
+        <p className="mt-3">Your staff password is separate from your Gmail and Supabase dashboard passwords.</p>
+        {!paired&&<p className="mt-2">If you need a new password, <a className="underline text-white" href="/app?screen=operations">open staff sign-in</a>, enter your shop PIN, then request a one-time sign-in link. Once inside, select “Set or update a password for Operations” and return here.</p>}
+      </details>
       <button disabled={busy} type="button" onClick={()=>change(paired?'pin':'shop')} className="w-full text-sm text-slate-300 py-1">Back to keypad</button>
     </form>
   </main>;
